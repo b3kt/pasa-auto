@@ -3,13 +3,18 @@ package com.github.b3kt.application.service.customer;
 import com.github.b3kt.application.dto.customer.CustomerLoginResponse;
 import com.github.b3kt.application.dto.customer.CustomerRegisterRequest;
 import com.github.b3kt.domain.exception.AuthenticationException;
+import com.github.b3kt.domain.exception.InvalidAccountLinkException;
+import com.github.b3kt.domain.exception.TooManyAttemptsException;
 import com.github.b3kt.infrastructure.persistence.entity.customer.CustomerAccountEntity;
+import com.github.b3kt.infrastructure.persistence.entity.customer.CustomerAccountTokenEntity;
+import com.github.b3kt.infrastructure.persistence.entity.customer.CustomerAccountTokenEntity.Purpose;
 import com.github.b3kt.infrastructure.persistence.entity.pazaauto.TbPelangganEntity;
 import com.github.b3kt.infrastructure.persistence.repository.customer.CustomerAccountRepository;
 import com.github.b3kt.infrastructure.persistence.repository.pazaauto.TbPelangganRepository;
 import com.github.b3kt.infrastructure.security.CustomerJwtTokenService;
 import com.github.b3kt.infrastructure.security.CustomerRefreshTokenClaims;
 import com.github.b3kt.infrastructure.security.PasswordEncoder;
+import jakarta.enterprise.event.Event;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -22,6 +27,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -48,6 +56,12 @@ class CustomerAuthServiceTest {
     @Mock
     TbPelangganRepository pelangganRepository;
 
+    @Mock
+    CustomerAccountTokenService tokenService;
+
+    @Mock
+    Event<CustomerAccountMailer.AccountMail> accountMail;
+
     @InjectMocks
     CustomerAuthService service;
 
@@ -57,6 +71,23 @@ class CustomerAuthServiceTest {
         when(jwtTokenService.getTokenExpirationSeconds()).thenReturn(1800L);
         when(refreshTokenService.issue(any(CustomerAccountEntity.class))).thenReturn("refresh");
         when(refreshTokenService.issue(any(CustomerAccountEntity.class), anyString())).thenReturn("refresh-2");
+        when(tokenService.issue(any(CustomerAccountEntity.class), any(Purpose.class))).thenReturn("mail-token");
+        when(tokenService.lifetime(any(Purpose.class))).thenReturn(Duration.ofHours(1));
+    }
+
+    private CustomerAccountTokenEntity redeemed(Purpose purpose, String email) {
+        CustomerAccountTokenEntity token = new CustomerAccountTokenEntity();
+        token.setCustomerAccountId(5L);
+        token.setPurpose(purpose);
+        token.setEmail(email);
+        return token;
+    }
+
+    private CustomerAccountMailer.AccountMail sentMail() {
+        ArgumentCaptor<CustomerAccountMailer.AccountMail> captor =
+                ArgumentCaptor.forClass(CustomerAccountMailer.AccountMail.class);
+        verify(accountMail).fire(captor.capture());
+        return captor.getValue();
     }
 
     private CustomerAccountEntity account(boolean active, Long pelangganId) {
@@ -131,6 +162,21 @@ class CustomerAuthServiceTest {
         }
 
         @Test
+        @DisplayName("mails a verification link to a registered email")
+        void sendsVerificationEmail() {
+            when(accountRepository.findByEmail("budi@test.com")).thenReturn(Optional.empty());
+            when(passwordEncoder.encode(anyString())).thenReturn("hash");
+
+            service.register(registerRequest());
+
+            verify(tokenService).issue(any(CustomerAccountEntity.class), eq(Purpose.VERIFY_EMAIL));
+            CustomerAccountMailer.AccountMail mail = sentMail();
+            assertEquals(Purpose.VERIFY_EMAIL, mail.purpose());
+            assertEquals("budi@test.com", mail.to());
+            assertEquals("mail-token", mail.token());
+        }
+
+        @Test
         @DisplayName("treats a blank phone as absent")
         void blankPhone() {
             when(accountRepository.findByEmail("budi@test.com")).thenReturn(Optional.empty());
@@ -175,6 +221,7 @@ class CustomerAuthServiceTest {
             assertNull(captor.getValue().getEmail());
             assertEquals("081234567", captor.getValue().getPhone());
             verify(accountRepository, never()).findByEmail(anyString());
+            verifyNoInteractions(tokenService, accountMail);
         }
 
         @Test
@@ -470,6 +517,184 @@ class CustomerAuthServiceTest {
 
             assertThrows(IllegalArgumentException.class,
                     () -> service.changePassword(5L, "OldPass123", "short"));
+        }
+    }
+
+    @Nested
+    @DisplayName("email verification")
+    class EmailVerificationTests {
+
+        @Test
+        @DisplayName("marks the email verified with a link sent to the current address")
+        void verifies() {
+            CustomerAccountEntity account = account(true, null);
+            when(tokenService.consume("t", Purpose.VERIFY_EMAIL))
+                    .thenReturn(Optional.of(redeemed(Purpose.VERIFY_EMAIL, "BUDI@test.com")));
+            when(accountRepository.findByIdOptional(5L)).thenReturn(Optional.of(account));
+
+            service.verifyEmail("t");
+
+            assertTrue(account.isEmailVerified());
+        }
+
+        @Test
+        @DisplayName("rejects an unknown, used or expired link")
+        void rejectsUnusableToken() {
+            when(tokenService.consume("t", Purpose.VERIFY_EMAIL)).thenReturn(Optional.empty());
+
+            assertThrows(InvalidAccountLinkException.class, () -> service.verifyEmail("t"));
+        }
+
+        @Test
+        @DisplayName("rejects a link sent to an address the account no longer uses")
+        void rejectsOtherAddress() {
+            CustomerAccountEntity account = account(true, null);
+            when(tokenService.consume("t", Purpose.VERIFY_EMAIL))
+                    .thenReturn(Optional.of(redeemed(Purpose.VERIFY_EMAIL, "old@test.com")));
+            when(accountRepository.findByIdOptional(5L)).thenReturn(Optional.of(account));
+
+            assertThrows(InvalidAccountLinkException.class, () -> service.verifyEmail("t"));
+            assertFalse(account.isEmailVerified());
+        }
+
+        @Test
+        @DisplayName("resend mails a new link while the email is unverified")
+        void resendSends() {
+            when(accountRepository.findByIdOptional(5L)).thenReturn(Optional.of(account(true, null)));
+
+            assertTrue(service.resendVerification(5L));
+
+            assertEquals(Purpose.VERIFY_EMAIL, sentMail().purpose());
+        }
+
+        @Test
+        @DisplayName("resend sends nothing once the email is verified")
+        void resendWhenVerified() {
+            CustomerAccountEntity account = account(true, null);
+            account.setEmailVerifiedAt(LocalDateTime.now());
+            when(accountRepository.findByIdOptional(5L)).thenReturn(Optional.of(account));
+
+            assertFalse(service.resendVerification(5L));
+
+            verifyNoInteractions(tokenService, accountMail);
+        }
+
+        @Test
+        @DisplayName("resend is refused for a phone-only account")
+        void resendWithoutEmail() {
+            CustomerAccountEntity account = account(true, null);
+            account.setEmail(null);
+            account.setPhone("081234567");
+            when(accountRepository.findByIdOptional(5L)).thenReturn(Optional.of(account));
+
+            assertThrows(IllegalArgumentException.class, () -> service.resendVerification(5L));
+        }
+
+        @Test
+        @DisplayName("resend passes the cooldown on to the caller")
+        void resendTooSoon() {
+            when(accountRepository.findByIdOptional(5L)).thenReturn(Optional.of(account(true, null)));
+            when(tokenService.issue(any(CustomerAccountEntity.class), eq(Purpose.VERIFY_EMAIL)))
+                    .thenThrow(new TooManyAttemptsException("Too many emails requested", 30));
+
+            assertThrows(TooManyAttemptsException.class, () -> service.resendVerification(5L));
+            verifyNoInteractions(accountMail);
+        }
+    }
+
+    @Nested
+    @DisplayName("password reset")
+    class PasswordResetTests {
+
+        @Test
+        @DisplayName("mails a reset link to an active account")
+        void requestSends() {
+            when(accountRepository.findByEmail("budi@test.com")).thenReturn(Optional.of(account(true, null)));
+
+            service.requestPasswordReset("budi@test.com");
+
+            CustomerAccountMailer.AccountMail mail = sentMail();
+            assertEquals(Purpose.RESET_PASSWORD, mail.purpose());
+            assertEquals("budi@test.com", mail.to());
+        }
+
+        @Test
+        @DisplayName("silently ignores an unknown address")
+        void requestUnknown() {
+            when(accountRepository.findByEmail("nobody@test.com")).thenReturn(Optional.empty());
+
+            assertDoesNotThrow(() -> service.requestPasswordReset("nobody@test.com"));
+            verifyNoInteractions(tokenService, accountMail);
+        }
+
+        @Test
+        @DisplayName("silently ignores an inactive account")
+        void requestInactive() {
+            when(accountRepository.findByEmail("budi@test.com")).thenReturn(Optional.of(account(false, null)));
+
+            assertDoesNotThrow(() -> service.requestPasswordReset("budi@test.com"));
+            verifyNoInteractions(tokenService, accountMail);
+        }
+
+        @Test
+        @DisplayName("swallows the cooldown, so the answer doesn't reveal the account exists")
+        void requestTooSoon() {
+            when(accountRepository.findByEmail("budi@test.com")).thenReturn(Optional.of(account(true, null)));
+            when(tokenService.issue(any(CustomerAccountEntity.class), eq(Purpose.RESET_PASSWORD)))
+                    .thenThrow(new TooManyAttemptsException("Too many emails requested", 30));
+
+            assertDoesNotThrow(() -> service.requestPasswordReset("budi@test.com"));
+            verifyNoInteractions(accountMail);
+        }
+
+        @Test
+        @DisplayName("sets the new password, verifies the email and ends every session")
+        void reset() {
+            CustomerAccountEntity account = account(true, null);
+            account.setPhone("081234567");
+            when(tokenService.consume("t", Purpose.RESET_PASSWORD))
+                    .thenReturn(Optional.of(redeemed(Purpose.RESET_PASSWORD, "budi@test.com")));
+            when(accountRepository.findByIdOptional(5L)).thenReturn(Optional.of(account));
+            when(passwordEncoder.encode("NewPass1234")).thenReturn("new-hash");
+
+            List<String> identifiers = service.resetPassword("t", "NewPass1234");
+
+            assertEquals("new-hash", account.getPasswordHash());
+            assertTrue(account.isEmailVerified());
+            assertEquals(List.of("budi@test.com", "081234567"), identifiers);
+            verify(refreshTokenService).revokeAllForAccount(5L);
+            verify(tokenService).invalidateOutstanding(5L, Purpose.RESET_PASSWORD);
+        }
+
+        @Test
+        @DisplayName("rejects a password the policy refuses, leaving the account unchanged")
+        void resetWeakPassword() {
+            CustomerAccountEntity account = account(true, null);
+            when(tokenService.consume("t", Purpose.RESET_PASSWORD))
+                    .thenReturn(Optional.of(redeemed(Purpose.RESET_PASSWORD, "budi@test.com")));
+            when(accountRepository.findByIdOptional(5L)).thenReturn(Optional.of(account));
+
+            assertThrows(IllegalArgumentException.class, () -> service.resetPassword("t", "short"));
+            assertEquals("hash", account.getPasswordHash());
+            verify(refreshTokenService, never()).revokeAllForAccount(anyLong());
+        }
+
+        @Test
+        @DisplayName("rejects an unusable link")
+        void resetInvalidToken() {
+            when(tokenService.consume("t", Purpose.RESET_PASSWORD)).thenReturn(Optional.empty());
+
+            assertThrows(InvalidAccountLinkException.class, () -> service.resetPassword("t", "NewPass1234"));
+        }
+
+        @Test
+        @DisplayName("rejects a link for an inactive account")
+        void resetInactive() {
+            when(tokenService.consume("t", Purpose.RESET_PASSWORD))
+                    .thenReturn(Optional.of(redeemed(Purpose.RESET_PASSWORD, "budi@test.com")));
+            when(accountRepository.findByIdOptional(5L)).thenReturn(Optional.of(account(false, null)));
+
+            assertThrows(InvalidAccountLinkException.class, () -> service.resetPassword("t", "NewPass1234"));
         }
     }
 }

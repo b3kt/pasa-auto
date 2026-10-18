@@ -39,10 +39,11 @@ export default defineConfig((ctx) => {
     ],
 
     // https://github.com/quasarframework/quasar/tree/dev/extras
+    // Only the sets the portal actually uses: every extra adds its full CSS to the render-blocking
+    // stylesheet and its font to the service worker precache (mdi-v7 alone was ~300 KB of CSS)
     extras: [
-      'roboto-font', // optional, you are not bound to it
-      'material-icons', // optional, you are not bound to it
-      'mdi-v7'
+      'roboto-font',
+      'material-icons'
     ],
 
     // Full list of options: https://v2.quasar.dev/quasar-cli-vite/quasar-config-file#build

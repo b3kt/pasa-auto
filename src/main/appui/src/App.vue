@@ -4,7 +4,11 @@
 
 <script setup>
 import { onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth-store'
+
+// Drop the static splash from index.html once the first route has resolved and can render
+useRouter().isReady().finally(() => document.getElementById('app-splash')?.remove())
 
 // Renew or drop a stored session before the first navigation, so the router guard starts from a
 // known state instead of a stale token in localStorage

@@ -5,9 +5,13 @@ import com.github.b3kt.application.dto.RefreshTokenRequest;
 import com.github.b3kt.application.dto.customer.CustomerLoginRequest;
 import com.github.b3kt.application.dto.customer.CustomerLoginResponse;
 import com.github.b3kt.application.dto.customer.CustomerRegisterRequest;
+import com.github.b3kt.application.dto.customer.ForgotPasswordRequest;
+import com.github.b3kt.application.dto.customer.ResetPasswordRequest;
+import com.github.b3kt.application.dto.customer.VerifyEmailRequest;
 import com.github.b3kt.application.service.LoginAttemptService;
 import com.github.b3kt.application.service.customer.CustomerAuthService;
 import com.github.b3kt.domain.exception.AuthenticationException;
+import com.github.b3kt.domain.exception.InvalidAccountLinkException;
 import com.github.b3kt.infrastructure.security.CustomerPrincipal;
 import com.github.b3kt.infrastructure.security.Roles;
 import com.github.b3kt.presentation.exception.RestErrorLogger;
@@ -24,6 +28,8 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.NewCookie;
 import jakarta.ws.rs.core.Response;
+
+import java.util.List;
 
 /** Registration/login/session endpoints for the customer portal, independent of {@code /api/auth}. */
 @Path("/api/customer/auth")
@@ -158,6 +164,75 @@ public class CustomerAuthResource {
                     .entity(ApiResponse.<CustomerLoginResponse>error(e.getMessage()))
                     .build();
         }
+    }
+
+    /**
+     * Opened from the link in the verification email; no session needed (ADR-0014). An unusable link is
+     * answered with 410, so the portal can tell it apart from a 400 about the request itself.
+     */
+    @POST
+    @Path("/verify-email")
+    @PermitAll
+    public Response verifyEmail(@Valid VerifyEmailRequest verifyRequest) {
+        try {
+            authService.verifyEmail(verifyRequest.getToken());
+            return Response.ok(ApiResponse.success("Email verified", null)).build();
+        } catch (InvalidAccountLinkException e) {
+            return invalidLink(e);
+        }
+    }
+
+    @POST
+    @Path("/resend-verification")
+    @RolesAllowed(Roles.CUSTOMER)
+    public Response resendVerification() {
+        try {
+            boolean sent = authService.resendVerification(principal.customerAccountId());
+            return Response.ok(ApiResponse.success(sent ? "Verification email sent" : "Email is already verified",
+                    java.util.Map.of("alreadyVerified", !sent))).build();
+        } catch (IllegalArgumentException e) {
+            RestErrorLogger.log(Response.Status.BAD_REQUEST, e);
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(ApiResponse.error(e.getMessage()))
+                    .build();
+        }
+    }
+
+    /**
+     * Always answers the same way, whether or not the address has an account, so it can't be used to
+     * find out who is registered. Sending is throttled per account in {@code CustomerAccountTokenService}.
+     */
+    @POST
+    @Path("/forgot-password")
+    @PermitAll
+    public Response forgotPassword(@Valid ForgotPasswordRequest forgotRequest) {
+        authService.requestPasswordReset(forgotRequest.getEmail().trim());
+        return Response.ok(ApiResponse.success(
+                "If the email is registered, a link to reset the password has been sent", null)).build();
+    }
+
+    @POST
+    @Path("/reset-password")
+    @PermitAll
+    public Response resetPassword(@Valid ResetPasswordRequest resetRequest) {
+        try {
+            List<String> identifiers = authService.resetPassword(resetRequest.getToken(), resetRequest.getNewPassword());
+            // A customer locked out by failed sign-ins can use the new password straight away
+            identifiers.forEach(id -> loginAttemptService.recordSuccess("customer-login:" + CustomerAuthService.loginKey(id)));
+            return Response.ok(ApiResponse.success("Password has been reset", null)).build();
+        } catch (InvalidAccountLinkException e) {
+            return invalidLink(e);
+        } catch (IllegalArgumentException e) {
+            RestErrorLogger.log(Response.Status.BAD_REQUEST, e);
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(ApiResponse.error(e.getMessage()))
+                    .build();
+        }
+    }
+
+    private static Response invalidLink(InvalidAccountLinkException e) {
+        RestErrorLogger.log(Response.Status.GONE, e);
+        return Response.status(Response.Status.GONE).entity(ApiResponse.error(e.getMessage())).build();
     }
 
     private String clientIp() {

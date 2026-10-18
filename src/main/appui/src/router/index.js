@@ -67,7 +67,23 @@ export default defineRouter(function (/* { store, ssrContext } */) {
 // off rather than show a broken app. Offline, the service worker answers with the last flag it saw
 // (src-pwa/custom-service-worker.js), so a portal that was on stays usable from the cache. The 503
 // interceptor in boot/axios.js covers the same case while the customer is already on a page.
-async function portalEnabled() {
+//
+// The first check is started early by boot/auth.js (prefetchPortalStatus), in parallel with the
+// session refresh, so the first paint waits for one round trip instead of two. Only the first
+// navigation consumes that prefetched answer; every later one asks the backend again.
+let prefetchedPortalStatus = null
+
+export function prefetchPortalStatus() {
+  prefetchedPortalStatus ??= fetchPortalEnabled()
+}
+
+function portalEnabled() {
+  const status = prefetchedPortalStatus ?? fetchPortalEnabled()
+  prefetchedPortalStatus = null
+  return status
+}
+
+async function fetchPortalEnabled() {
   try {
     const { api } = await import('boot/axios')
     const response = await api.get('/api/public/customer-access-status')

@@ -59,6 +59,18 @@ cp .env.example .env
 | `NOPOL_LOOKUP_MAX_PLATES_PER_ACCOUNT` | 20 | Distinct plates one customer account may look up in the portal per window |
 | `NOPOL_LOOKUP_MAX_PLATES_PER_IP` | 60 | Distinct plates one client IP may look up per window, across accounts |
 | `NOPOL_LOOKUP_WINDOW_MINUTES` | 15 | Plate-lookup window; counters reset when it ends |
+| `CUSTOMER_PORTAL_URL` | `${SERVER_URL}/app/` | Absolute portal URL used in emailed links (verification, password reset); must be what customers can open |
+| `CUSTOMER_EMAIL_VERIFICATION_TOKEN_HOURS` | 48 | Lifetime of an email verification link |
+| `CUSTOMER_PASSWORD_RESET_TOKEN_MINUTES` | 60 | Lifetime of a password reset link |
+| `CUSTOMER_ACCOUNT_MAIL_COOLDOWN_SECONDS` | 60 | Minimum gap between two links of the same kind for one account |
+| `CUSTOMER_ACCOUNT_MAIL_MAX_PER_HOUR` | 5 | Most links of the same kind one account is sent per hour |
+| `MAIL_HOST` | localhost | SMTP server for customer emails; see [Outgoing Mail](#outgoing-mail) |
+| `MAIL_PORT` | 587 | SMTP port |
+| `MAIL_USERNAME` / `MAIL_PASSWORD` | none | SMTP credentials (set in the environment only) |
+| `MAIL_FROM` | `PASA AUTO <no-reply@localhost>` | Sender address; use one your SMTP provider is allowed to send as |
+| `MAIL_START_TLS` | REQUIRED | `DISABLED`, `OPTIONAL` or `REQUIRED` STARTTLS (port 587) |
+| `MAIL_TLS` | false | Implicit TLS (port 465) |
+| `MAIL_MOCK` | false (true in dev) | Log mails instead of sending them |
 | `APP_LOG_LEVEL` | INFO | App log level |
 | `LOG_PAYLOAD_ENABLED` | false | Log JSON request/response bodies at INFO; see [Payload Logging](#payload-logging) |
 | `LOG_PAYLOAD_MAX_LENGTH` | 1000 | Characters kept per logged body; `0` logs the whole body |
@@ -271,6 +283,29 @@ Keys are never packaged with the application. Keep them outside the source tree 
 - Repeated failed logins lock the account (5 failures) or the client IP (20 failures) for 15 minutes after the
   last failure. Counters are kept in memory: they reset on restart and are per instance. A locked-out user can
   simply wait; there is no manual unlock.
+- Customer portal accounts with an email can reset a forgotten password through an emailed link
+  (`#/forgot-password` in the portal), which also clears that account's login lockout. Accounts registered with
+  a phone number only can't receive a link; staff help them (ADR-0014).
+
+## Outgoing Mail
+
+The customer portal emails verification and password reset links (ADR-0014) through SMTP. Point it at any
+SMTP relay (your mail provider, Amazon SES, Mailgun, Brevo...):
+
+```bash
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=apikey
+MAIL_PASSWORD=...                 # secret: environment only
+MAIL_FROM="PASA AUTO <no-reply@example.com>"
+CUSTOMER_PORTAL_URL=https://pasa.example.com/app/
+```
+
+- Mail is sent in the background after the request has committed. A wrong or unreachable SMTP server doesn't
+  break registration or the reset form; it shows up as `Failed to send ... email` errors in the log.
+- Without SMTP configured nothing is delivered, so customers can't reset their password themselves.
+- `MAIL_FROM` should be on a domain with SPF/DKIM set up for the relay, or the links will land in spam.
+- In dev mode mails are only logged (`MAIL_MOCK` defaults to true there); the log shows the full link.
 
 ## Reverse Proxy
 

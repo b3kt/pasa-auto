@@ -34,6 +34,7 @@ public class CustomerProfileService {
         CustomerProfileDto dto = new CustomerProfileDto();
         dto.setAccountId(account.getId());
         dto.setEmail(account.getEmail());
+        dto.setEmailVerified(account.isEmailVerified());
         dto.setPhone(account.getPhone());
         dto.setFullName(account.getFullName());
         dto.setLinked(account.isLinked());

@@ -43,7 +43,15 @@ public class CustomerAccountEntity extends BaseEntity {
     @Column(name = "linked_at")
     private LocalDateTime linkedAt;
 
+    /** When {@code email} was last proven to be the customer's (ADR-0014); null while unverified. */
+    @Column(name = "email_verified_at")
+    private LocalDateTime emailVerifiedAt;
+
     public boolean isLinked() {
         return pelangganId != null;
+    }
+
+    public boolean isEmailVerified() {
+        return email != null && emailVerifiedAt != null;
     }
 }

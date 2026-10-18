@@ -24,6 +24,15 @@ export default {
     en: 'English'
   },
 
+  emailVerification: {
+    banner: 'Please verify your email {email}. Open the link we sent you.',
+    resend: 'Resend link',
+    sent: 'Verification link sent to {email}',
+    alreadyVerified: 'Your email is already verified',
+    tooSoon: 'A link was sent recently. Please wait a moment before asking again.',
+    failed: 'Could not send the verification link'
+  },
+
   nav: {
     dashboard: 'Dashboard',
     profile: 'Profile',
@@ -42,6 +51,7 @@ export default {
       passwordRequired: 'Password is required',
       sessionExpired: 'Your session has expired. Please sign in again.',
       noAccount: "Don't have an account? Register",
+      forgotPassword: 'Forgot password?',
       success: 'Signed in successfully',
       failed: 'Login failed'
     },
@@ -59,7 +69,44 @@ export default {
       submit: 'Register',
       hasAccount: 'Already have an account? Sign in',
       success: 'Account created',
+      successVerify: 'Account created. We sent a verification link to {email}.',
       failed: 'Registration failed'
+    },
+
+    forgotPassword: {
+      title: 'Forgot password',
+      intro: "Enter the email you registered with and we'll send you a link to choose a new password.",
+      email: 'Email',
+      emailRequired: 'Email is required',
+      emailInvalid: 'Enter a valid email address',
+      submit: 'Send reset link',
+      sentTitle: 'Check your email',
+      sent: "If {email} is registered, a reset link is on its way. It's valid for a limited time - check your spam folder if you don't see it.",
+      phoneOnly: 'Registered with a mobile number only? Contact the workshop to reset your password.',
+      backToLogin: 'Back to sign in',
+      failed: 'Could not send the reset link. Please try again.'
+    },
+
+    resetPassword: {
+      title: 'Choose a new password',
+      password: 'New password',
+      confirmPassword: 'Confirm new password',
+      passwordRule: 'At least 8 characters',
+      mismatch: "Passwords don't match",
+      submit: 'Reset password',
+      success: 'Password changed. Sign in with your new password.',
+      invalidLink: 'This reset link is invalid or has expired. Request a new one.',
+      requestNew: 'Request a new link',
+      failed: 'Could not reset the password'
+    },
+
+    verifyEmail: {
+      title: 'Email verification',
+      verifying: 'Verifying your email...',
+      success: 'Your email has been verified. Thank you!',
+      invalidLink: 'This verification link is invalid or has expired. Sign in and request a new one.',
+      continue: 'Continue',
+      failed: 'Could not verify your email. Please try again.'
     },
 
     dashboard: {
@@ -90,6 +137,8 @@ export default {
       mobileHint: 'Also lets you sign in with this number',
       email: 'Email',
       emailHint: 'Your sign-in email; it cannot be changed here',
+      emailVerified: 'Verified',
+      emailNotVerified: 'Not verified',
       contactPerson: 'Contact person',
       updated: 'Profile updated',
       updateFailed: 'Could not update profile'

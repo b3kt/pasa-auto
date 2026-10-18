@@ -28,7 +28,15 @@
           <q-input v-model="form.noHp" :label="$t('pages.profile.mobile')" :hint="$t('pages.profile.mobileHint')"
             type="tel" outlined dense />
           <q-input v-if="email" :model-value="email" :label="$t('pages.profile.email')"
-            :hint="$t('pages.profile.emailHint')" type="email" outlined dense readonly />
+            :hint="$t('pages.profile.emailHint')" type="email" outlined dense readonly>
+            <template v-slot:append>
+              <q-chip dense square :color="emailVerified ? 'positive' : 'grey-6'" text-color="white"
+                :icon="emailVerified ? 'verified' : 'mark_email_unread'"
+                :label="emailVerified ? $t('pages.profile.emailVerified') : $t('pages.profile.emailNotVerified')" />
+            </template>
+          </q-input>
+          <EmailVerificationBanner v-if="email && !emailVerified" :email="email"
+            @verified="emailVerified = true" />
           <q-input v-model="form.contactPerson" :label="$t('pages.profile.contactPerson')" outlined dense />
 
           <q-banner v-if="error" class="bg-negative text-white" dense>{{ error }}</q-banner>
@@ -50,6 +58,7 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { api } from 'boot/axios'
 import { useAuthStore } from 'stores/auth-store'
+import EmailVerificationBanner from 'components/EmailVerificationBanner.vue'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -63,6 +72,7 @@ const form = reactive({
   namaPelanggan: '', alamat: '', kota: '', kodePos: '', noHp: '', contactPerson: ''
 })
 const email = ref('')
+const emailVerified = ref(false)
 // Last values loaded from / saved to the server, so Cancel can discard unsaved edits.
 let loaded = {}
 
@@ -96,6 +106,7 @@ function applyToForm(data) {
   form.kodePos = data.kodePos || ''
   form.noHp = data.noHp || ''
   email.value = data.email || ''
+  emailVerified.value = !!data.emailVerified
   form.contactPerson = data.contactPerson || ''
 }
 

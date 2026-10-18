@@ -1,6 +1,9 @@
 <template>
   <q-page padding>
 
+    <EmailVerificationBanner v-if="profile?.email && !profile.emailVerified" :email="profile.email"
+      class="q-mb-md" @verified="profile.emailVerified = true" />
+
     <q-banner v-if="profile && !profile.linked" class="bg-warning text-white q-mb-md">
       {{ $t('pages.dashboard.notLinked') }}
       <template v-slot:action>
@@ -89,6 +92,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from 'boot/axios'
+import EmailVerificationBanner from 'components/EmailVerificationBanner.vue'
 
 const { t, te, locale } = useI18n()
 const profile = ref(null)

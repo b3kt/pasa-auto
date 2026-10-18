@@ -1,0 +1,17 @@
+Halo {fullName},
+
+Konfirmasi bahwa alamat email ini milik Anda dengan membuka tautan berikut (berlaku {validHours} jam):
+
+{link}
+
+Abaikan email ini jika Anda tidak mendaftar di PASA AUTO.
+
+---
+
+Hello {fullName},
+
+Please confirm this email address belongs to you by opening this link (valid for {validHours} hours):
+
+{link}
+
+Ignore this email if you didn't sign up for PASA AUTO.

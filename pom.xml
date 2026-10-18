@@ -122,6 +122,15 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-opentelemetry</artifactId>
+            <!-- Declared as a dev-mode-only dependency of the extension: starts a grafana/otel-lgtm container on
+                 every quarkus:dev, whose Prometheus scrapes /q/metrics on the main port (404s; metrics are on the
+                 management port). Telemetry goes to Grafana Cloud instead, see application.properties. -->
+            <exclusions>
+                <exclusion>
+                    <groupId>io.quarkus</groupId>
+                    <artifactId>quarkus-observability-devservices-lgtm</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <!-- JDBC spans (quarkus.datasource.jdbc.telemetry); version managed by the Quarkus BOM -->
         <dependency>
@@ -161,6 +170,10 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-cache</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-mailer</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>

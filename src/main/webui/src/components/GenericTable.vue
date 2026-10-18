@@ -48,7 +48,8 @@
           tabindex="-1"
         >
           <q-td v-for="col in props.cols" :key="col.name" :props="props">
-            <slot :name="`body-cell-${col.name}`" v-bind="props">
+            <!-- Row scope plus col/value, so body-cell slots get the same props.value as QTable's own -->
+            <slot :name="`body-cell-${col.name}`" v-bind="{ ...props, col, value: col.value }">
               <template v-if="col.name === 'actions'">
                 <q-btn v-if="onDelete" flat dense round icon="delete" color="negative"
                        @click.stop="onDelete(props.row)">

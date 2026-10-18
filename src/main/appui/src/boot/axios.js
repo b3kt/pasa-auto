@@ -23,7 +23,10 @@ const api = axios.create({
 const PUBLIC_AUTH_URLS = [
   '/api/customer/auth/login',
   '/api/customer/auth/register',
-  '/api/customer/auth/refresh'
+  '/api/customer/auth/refresh',
+  '/api/customer/auth/verify-email',
+  '/api/customer/auth/forgot-password',
+  '/api/customer/auth/reset-password'
 ]
 const isPublicAuthUrl = (url) => PUBLIC_AUTH_URLS.some(p => url.startsWith(p))
 

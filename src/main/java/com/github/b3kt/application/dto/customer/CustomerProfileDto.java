@@ -10,6 +10,8 @@ import lombok.Setter;
 public class CustomerProfileDto {
     private Long accountId;
     private String email;
+    /** Whether {@code email} was confirmed through a mailed link (ADR-0014); false when there is no email. */
+    private boolean emailVerified;
     private String phone;
     private String fullName;
     private boolean linked;

@@ -68,7 +68,11 @@ const onSubmit = async () => {
       password: password.value
     })
     if (result.success) {
-      $q.notify({ type: 'positive', message: t('pages.register.success') })
+      const address = email.value?.trim()
+      $q.notify({
+        type: 'positive',
+        message: address ? t('pages.register.successVerify', { email: address }) : t('pages.register.success')
+      })
       router.push('/link-account')
     } else {
       error.value = result.error || t('pages.register.failed')

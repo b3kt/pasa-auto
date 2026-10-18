@@ -23,6 +23,15 @@ export default {
     en: 'English'
   },
 
+  emailVerification: {
+    banner: 'Verifikasi email Anda {email}. Buka tautan yang kami kirim.',
+    resend: 'Kirim ulang',
+    sent: 'Tautan verifikasi dikirim ke {email}',
+    alreadyVerified: 'Email Anda sudah terverifikasi',
+    tooSoon: 'Tautan baru saja dikirim. Tunggu sebentar sebelum meminta lagi.',
+    failed: 'Gagal mengirim tautan verifikasi'
+  },
+
   nav: {
     dashboard: 'Dasbor',
     profile: 'Profil',
@@ -41,6 +50,7 @@ export default {
       passwordRequired: 'Kata sandi wajib diisi',
       sessionExpired: 'Sesi Anda telah berakhir. Silakan masuk kembali.',
       noAccount: 'Belum punya akun? Daftar',
+      forgotPassword: 'Lupa kata sandi?',
       success: 'Berhasil masuk',
       failed: 'Gagal masuk'
     },
@@ -58,7 +68,44 @@ export default {
       submit: 'Daftar',
       hasAccount: 'Sudah punya akun? Masuk',
       success: 'Akun berhasil dibuat',
+      successVerify: 'Akun berhasil dibuat. Kami mengirim tautan verifikasi ke {email}.',
       failed: 'Pendaftaran gagal'
+    },
+
+    forgotPassword: {
+      title: 'Lupa kata sandi',
+      intro: 'Masukkan email yang Anda daftarkan, kami akan mengirim tautan untuk membuat kata sandi baru.',
+      email: 'Email',
+      emailRequired: 'Email wajib diisi',
+      emailInvalid: 'Masukkan alamat email yang valid',
+      submit: 'Kirim tautan',
+      sentTitle: 'Periksa email Anda',
+      sent: 'Jika {email} terdaftar, tautan untuk mengatur ulang kata sandi sedang dikirim. Tautan berlaku sementara - periksa folder spam jika tidak ada di kotak masuk.',
+      phoneOnly: 'Mendaftar hanya dengan nomor HP? Hubungi bengkel untuk mengatur ulang kata sandi.',
+      backToLogin: 'Kembali ke halaman masuk',
+      failed: 'Gagal mengirim tautan. Silakan coba lagi.'
+    },
+
+    resetPassword: {
+      title: 'Buat kata sandi baru',
+      password: 'Kata sandi baru',
+      confirmPassword: 'Ulangi kata sandi baru',
+      passwordRule: 'Minimal 8 karakter',
+      mismatch: 'Kata sandi tidak sama',
+      submit: 'Simpan kata sandi',
+      success: 'Kata sandi berhasil diubah. Silakan masuk dengan kata sandi baru.',
+      invalidLink: 'Tautan ini tidak valid atau sudah kedaluwarsa. Minta tautan baru.',
+      requestNew: 'Minta tautan baru',
+      failed: 'Gagal mengatur ulang kata sandi'
+    },
+
+    verifyEmail: {
+      title: 'Verifikasi email',
+      verifying: 'Memverifikasi email Anda...',
+      success: 'Email Anda berhasil diverifikasi. Terima kasih!',
+      invalidLink: 'Tautan verifikasi ini tidak valid atau sudah kedaluwarsa. Masuk lalu minta tautan baru.',
+      continue: 'Lanjutkan',
+      failed: 'Gagal memverifikasi email. Silakan coba lagi.'
     },
 
     dashboard: {
@@ -89,6 +136,8 @@ export default {
       mobileHint: 'Juga dipakai untuk masuk dengan nomor ini',
       email: 'Email',
       emailHint: 'Email untuk masuk; tidak dapat diubah di sini',
+      emailVerified: 'Terverifikasi',
+      emailNotVerified: 'Belum diverifikasi',
       contactPerson: 'Narahubung',
       updated: 'Profil diperbarui',
       updateFailed: 'Tidak dapat memperbarui profil'

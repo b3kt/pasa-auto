@@ -1,7 +1,7 @@
 <template>
   <q-page padding>
     <GenericTable :rows="rows" :columns="columns" :loading="loading" :pagination="pagination"
-                  @update:pagination="pagination = $event" @request="onRequest" @search="onSearch"
+                  @update:pagination="Object.assign(pagination, $event)" @request="onRequest" @search="onSearch"
                   row-key="id" :search-placeholder="$t('pages.customerBookingsPage.searchPlaceholder')">
       <template v-slot:title>
         <div class="text-h6 q-mb-md">{{ $t('pages.customerBookingsPage.title') }}</div>
@@ -69,6 +69,7 @@ import { useI18n } from 'vue-i18n'
 import { api } from 'boot/axios'
 import GenericTable from 'components/GenericTable.vue'
 import GenericDialog from 'components/GenericDialog.vue'
+import { useClientTable } from 'src/composables/useClientTable'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -76,9 +77,7 @@ const { t } = useI18n()
 const STATUS_VALUES = ['REQUESTED', 'CONFIRMED', 'CONVERTED', 'REJECTED', 'CANCELLED']
 
 const allBookings = ref([])
-const rows = ref([])
 const loading = ref(false)
-const searchText = ref('')
 const filterStatus = ref(null)
 const convertDialog = ref(false)
 const convertForm = reactive({ id: null, km: null })
@@ -86,12 +85,12 @@ const karyawanOptions = ref([])
 const selectedMekaniks = ref([])  // Array of { id, namaKaryawan, tugas }
 const loadingKaryawan = ref(false)
 
-const pagination = ref({
-  sortBy: 'requestedDateTime',
-  descending: true,
-  page: 1,
-  rowsPerPage: 10,
-  rowsNumber: 0
+// The admin endpoint returns the whole queue, so filtering, sorting and paging happen here
+const { rows, pagination, applyFilters, onRequest, onSearch, resetPage } = useClientTable({
+  source: allBookings,
+  searchFields: ['customerEmail', 'namaPelanggan', 'nopol'],
+  filter: (b) => !filterStatus.value || b.status === filterStatus.value,
+  pagination: { sortBy: 'requestedDateTime', descending: true, rowsPerPage: 10 }
 })
 
 const columns = computed(() => [
@@ -115,65 +114,7 @@ const statusColor = (status) => ({
   REQUESTED: 'grey', CONFIRMED: 'primary', CONVERTED: 'positive', REJECTED: 'negative', CANCELLED: 'negative'
 })[status] || 'grey'
 
-function compareValues(a, b) {
-  if (a === b) return 0
-  if (a === null || a === undefined) return -1
-  if (b === null || b === undefined) return 1
-  if (typeof a === 'number' && typeof b === 'number') return a - b
-  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' })
-}
-
-// The admin endpoint returns the whole queue, so filtering, sorting and paging happen here
-function applyFilters() {
-  let list = allBookings.value
-
-  if (filterStatus.value) {
-    list = list.filter(b => b.status === filterStatus.value)
-  }
-
-  const needle = searchText.value.trim().toLowerCase()
-  if (needle) {
-    list = list.filter(b =>
-      (b.customerEmail || '').toLowerCase().includes(needle) ||
-      (b.namaPelanggan || '').toLowerCase().includes(needle) ||
-      (b.nopol || '').toLowerCase().includes(needle)
-    )
-  }
-
-  const { sortBy, descending } = pagination.value
-  if (sortBy) {
-    list = [...list].sort((a, b) => compareValues(a[sortBy], b[sortBy]))
-    if (descending) list.reverse()
-  }
-
-  pagination.value.rowsNumber = list.length
-
-  const totalPages = Math.max(1, Math.ceil(list.length / pagination.value.rowsPerPage))
-  if (pagination.value.page > totalPages) pagination.value.page = totalPages
-
-  const start = (pagination.value.page - 1) * pagination.value.rowsPerPage
-  rows.value = list.slice(start, start + pagination.value.rowsPerPage)
-}
-
-function onRequest(props) {
-  const { page, rowsPerPage, sortBy, descending } = props.pagination
-  pagination.value.page = page
-  pagination.value.rowsPerPage = rowsPerPage
-  pagination.value.sortBy = sortBy
-  pagination.value.descending = descending
-  applyFilters()
-}
-
-function onSearch(val) {
-  searchText.value = val || ''
-  pagination.value.page = 1
-  applyFilters()
-}
-
-watch(filterStatus, () => {
-  pagination.value.page = 1
-  applyFilters()
-})
+watch(filterStatus, resetPage)
 
 onMounted(load)
 onMounted(fetchKaryawan)

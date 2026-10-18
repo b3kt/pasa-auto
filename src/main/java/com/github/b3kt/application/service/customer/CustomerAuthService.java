@@ -4,7 +4,11 @@ import com.github.b3kt.application.dto.customer.CustomerLoginResponse;
 import com.github.b3kt.application.dto.customer.CustomerRegisterRequest;
 import com.github.b3kt.application.helper.PhoneNormalizer;
 import com.github.b3kt.domain.exception.AuthenticationException;
+import com.github.b3kt.domain.exception.InvalidAccountLinkException;
+import com.github.b3kt.domain.exception.TooManyAttemptsException;
 import com.github.b3kt.infrastructure.persistence.entity.customer.CustomerAccountEntity;
+import com.github.b3kt.infrastructure.persistence.entity.customer.CustomerAccountTokenEntity;
+import com.github.b3kt.infrastructure.persistence.entity.customer.CustomerAccountTokenEntity.Purpose;
 import com.github.b3kt.infrastructure.persistence.repository.customer.CustomerAccountRepository;
 import com.github.b3kt.infrastructure.persistence.repository.pazaauto.TbPelangganRepository;
 import com.github.b3kt.infrastructure.security.CustomerJwtTokenService;
@@ -12,17 +16,25 @@ import com.github.b3kt.infrastructure.security.CustomerRefreshTokenClaims;
 import com.github.b3kt.infrastructure.security.PasswordEncoder;
 import com.github.b3kt.infrastructure.security.PasswordPolicy;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import lombok.extern.slf4j.Slf4j;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
- * Registration/login/refresh/logout for the customer portal. Independent of the staff
+ * Registration/login/refresh/logout for the customer portal, plus email verification and password reset
+ * by mailed link (ADR-0014). Independent of the staff
  * {@code AuthService} - a customer is never a {@code User}, so nothing here shares state with it
  * beyond the password hashing utility.
  */
+@Slf4j
 @ApplicationScoped
 public class CustomerAuthService {
 
@@ -40,6 +52,12 @@ public class CustomerAuthService {
 
     @Inject
     TbPelangganRepository pelangganRepository;
+
+    @Inject
+    CustomerAccountTokenService tokenService;
+
+    @Inject
+    Event<CustomerAccountMailer.AccountMail> accountMail;
 
     private volatile String dummyHash;
 
@@ -73,8 +91,111 @@ public class CustomerAuthService {
         account.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         account.setActive(true);
         accountRepository.persist(account);
+        if (email != null) {
+            sendAccountMail(account, Purpose.VERIFY_EMAIL);
+        }
 
         return issueTokens(account);
+    }
+
+    /**
+     * Mails a fresh verification link to the signed-in customer's email, voiding earlier links.
+     *
+     * @return false, sending nothing, when the email is verified already (e.g. on another device)
+     * @throws IllegalArgumentException  when the account has no email
+     * @throws TooManyAttemptsException when a link was sent too recently
+     */
+    @Transactional
+    public boolean resendVerification(Long customerAccountId) {
+        CustomerAccountEntity account = accountRepository.findByIdOptional(customerAccountId)
+                .filter(CustomerAccountEntity::isActive)
+                .orElseThrow(() -> new AuthenticationException("Account is not active"));
+        if (account.getEmail() == null) {
+            throw new IllegalArgumentException("This account has no email address");
+        }
+        if (account.isEmailVerified()) {
+            return false;
+        }
+        sendAccountMail(account, Purpose.VERIFY_EMAIL);
+        return true;
+    }
+
+    /**
+     * Marks the account's email verified with a token from a verification link. Works without a session,
+     * since the link is often opened on another device than the one the customer signed in on.
+     *
+     * @throws InvalidAccountLinkException when the link is unknown, spent, expired, or was sent to an
+     *                                     address the account no longer uses
+     */
+    @Transactional
+    public void verifyEmail(String token) {
+        CustomerAccountEntity account = redeem(token, Purpose.VERIFY_EMAIL);
+        if (account.getEmailVerifiedAt() == null) {
+            account.setEmailVerifiedAt(LocalDateTime.now());
+        }
+    }
+
+    /**
+     * Mails a password reset link when {@code email} belongs to an active account. Returns normally in
+     * every case (unknown address, inactive account, too many requests), so the response can't be used to
+     * find out which addresses have an account.
+     */
+    @Transactional
+    public void requestPasswordReset(String email) {
+        CustomerAccountEntity account = accountRepository.findByEmail(email)
+                .filter(CustomerAccountEntity::isActive)
+                .orElse(null);
+        if (account == null) {
+            return;
+        }
+        try {
+            sendAccountMail(account, Purpose.RESET_PASSWORD);
+        } catch (TooManyAttemptsException e) {
+            log.info("Password reset for customer account {} not sent: {}", account.getId(), e.getMessage());
+        }
+    }
+
+    /**
+     * Sets a new password with a token from a reset link and ends every session of the account. Opening
+     * the link proves the customer receives mail at the address, so the email is verified as well.
+     *
+     * @return the account's login identifiers (email, phone), so the caller can clear their login lockouts
+     * @throws InvalidAccountLinkException when the link is not usable
+     * @throws IllegalArgumentException    when the password breaks the policy; the token stays unspent, so
+     *                                     the customer can retry
+     */
+    @Transactional
+    public List<String> resetPassword(String token, String newPassword) {
+        CustomerAccountEntity account = redeem(token, Purpose.RESET_PASSWORD);
+        if (!account.isActive()) {
+            throw new InvalidAccountLinkException();
+        }
+        PasswordPolicy.validate(newPassword, account.getEmail());
+        PasswordPolicy.validate(newPassword, account.getPhone());
+
+        account.setPasswordHash(passwordEncoder.encode(newPassword));
+        if (account.getEmailVerifiedAt() == null) {
+            account.setEmailVerifiedAt(LocalDateTime.now());
+        }
+        tokenService.invalidateOutstanding(account.getId(), Purpose.RESET_PASSWORD);
+        refreshTokenService.revokeAllForAccount(account.getId());
+        return Stream.of(account.getEmail(), account.getPhone()).filter(Objects::nonNull).toList();
+    }
+
+    /** Spends {@code token} and returns its account, provided the link went to the account's current email. */
+    private CustomerAccountEntity redeem(String token, Purpose purpose) {
+        CustomerAccountTokenEntity redeemed = tokenService.consume(token, purpose)
+                .orElseThrow(InvalidAccountLinkException::new);
+        return accountRepository.findByIdOptional(redeemed.getCustomerAccountId())
+                .filter(a -> a.getEmail() != null && a.getEmail().equalsIgnoreCase(redeemed.getEmail()))
+                .orElseThrow(InvalidAccountLinkException::new);
+    }
+
+    /** Issues a token and queues the email; it is sent once the surrounding transaction commits. */
+    private void sendAccountMail(CustomerAccountEntity account, Purpose purpose) {
+        String token = tokenService.issue(account, purpose);
+        accountMail.fire(new CustomerAccountMailer.AccountMail(account.getId(), purpose, account.getEmail(),
+                account.getFullName(), token, tokenService.lifetime(purpose)));
     }
 
     /**

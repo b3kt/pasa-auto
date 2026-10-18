@@ -17,6 +17,10 @@ const routes = [
       // Reachable without a session; the header hides its navigation until the customer signs in
       { path: 'login', meta: { customerAuth: false }, component: () => import('pages/LoginPage.vue') },
       { path: 'register', meta: { customerAuth: false }, component: () => import('pages/RegisterPage.vue') },
+      { path: 'forgot-password', meta: { customerAuth: false }, component: () => import('pages/ForgotPasswordPage.vue') },
+      // Opened from mailed links (ADR-0014); the one-time token arrives as ?token=
+      { path: 'reset-password', meta: { customerAuth: false }, component: () => import('pages/ResetPasswordPage.vue') },
+      { path: 'verify-email', meta: { customerAuth: false }, component: () => import('pages/VerifyEmailPage.vue') },
       { path: 'unavailable', meta: { customerAuth: false }, component: () => import('pages/UnavailablePage.vue') },
 
       // Always leave this as last one

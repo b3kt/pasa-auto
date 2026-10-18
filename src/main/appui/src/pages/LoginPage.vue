@@ -24,7 +24,8 @@
             <q-btn :label="$t('pages.login.submit')" type="submit" color="primary" class="full-width"
               :loading="loading" />
           </div>
-          <div class="text-center">
+          <div class="row justify-between">
+            <router-link to="/forgot-password">{{ $t('pages.login.forgotPassword') }}</router-link>
             <router-link to="/register">{{ $t('pages.login.noAccount') }}</router-link>
           </div>
         </q-form>
