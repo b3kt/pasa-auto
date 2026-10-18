@@ -391,17 +391,20 @@ LOG_PAYLOAD_MAX_LENGTH=4000          # 0 = whole body
 LOG_PAYLOAD_EXCLUDED_PATHS=/api/upload,/api/pazaauto/laporan
 ```
 
-Each request then logs two extra INFO lines (logger `com.github.b3kt.infrastructure.logging.TracingLogger`) carrying
-the trace and span IDs:
+The usual request and response lines (logger `com.github.b3kt.infrastructure.interceptor.LoggingInterceptor`,
+tagged with the trace and span IDs) then end with the body:
 
 ```
-INFO  [<traceId>,<spanId>] REQUEST: PUT /api/pazaauto/pelanggan/12 - Body: {"nama":"Budi",...}
-INFO  [<traceId>,<spanId>] RESPONSE: PUT /api/pazaauto/pelanggan/12 - Status: 200 - Body: {...}
+INFO  [<traceId>,<spanId>] Req: PUT /api/pazaauto/pelanggan/12 | body: {"nama":"Budi",...}
+INFO  [<traceId>,<spanId>] Res: PUT /api/pazaauto/pelanggan/12 | 200 | 12ms | body: {...}
 ```
 
-- Only JSON bodies are logged. Request bodies are logged for `POST`, `PUT` and `PATCH`.
+With payload logging off the same lines are written without the `| body:` part.
+
+- Only JSON bodies are logged. Request bodies are logged for `POST`, `PUT` and `PATCH`; a line with no
+  body to show has no `| body:` part.
 - Fields whose name contains `password`, `token`, `secret`, `authorization`, `credential` or `salt` are
-  masked as `***`. `/api/auth/*` bodies are never logged (`[omitted]`), whatever the settings say.
+  masked as `***`. `/api/auth/*` and `/api/customer/auth/*` bodies are never logged (`[omitted]`), whatever the settings say.
 - Bodies still contain customer data (names, phone numbers, plates), and with `OTEL_SDK_DISABLED=false`
   they are exported to Grafana Loki too. Turn payload logging off again when you are done.
 - This setting is independent of `APP_LOG_LEVEL`. Setting `APP_LOG_LEVEL=DEBUG` no longer logs bodies.

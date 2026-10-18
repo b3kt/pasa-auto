@@ -11,7 +11,7 @@ import java.util.Optional;
  * Logging of REST request and response payloads (bodies).
  *
  * <p>Off by default: payloads can hold customer data. Credentials are always masked and
- * {@code /api/auth/*} bodies are never logged, whatever these settings say.
+ * {@code /api/auth/*} and {@code /api/customer/auth/*} bodies are never logged, whatever these settings say.
  *
  * <p>{@link Unremovable}: {@code LoggingInterceptor} looks this up programmatically instead of injecting
  * it, and Quarkus only registers mappings that are injected somewhere or marked unremovable.
@@ -35,7 +35,7 @@ public interface PayloadLoggingProperties {
     int maxLength();
 
     /**
-     * Path prefixes whose bodies are not logged, in addition to {@code /api/auth}
+     * Path prefixes whose bodies are not logged, in addition to {@code /api/auth} and {@code /api/customer/auth}
      * (e.g. {@code /api/upload,/api/pazaauto/laporan}).
      */
     Optional<List<String>> excludedPaths();

@@ -2,7 +2,6 @@ package com.github.b3kt.infrastructure.interceptor;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.b3kt.application.properties.PayloadLoggingProperties;
-import com.github.b3kt.infrastructure.logging.TracingLogger;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanBuilder;
 import io.opentelemetry.api.trace.SpanKind;
@@ -14,6 +13,8 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.UriInfo;
+import org.jboss.logmanager.ExtLogRecord;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,10 +30,15 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -42,9 +48,6 @@ import static org.mockito.Mockito.*;
 @MockitoSettings(strictness = Strictness.LENIENT)
 @DisplayName("LoggingInterceptor Tests")
 class LoggingInterceptorTest {
-
-    @Mock
-    TracingLogger tracingLogger;
 
     @Mock
     Tracer tracer;
@@ -70,8 +73,45 @@ class LoggingInterceptorTest {
     private Span span;
     private UriInfo uriInfo;
 
+    /** What the interceptor writes to its log; spans are mocks, so the trace context is always "-,-". */
+    private final List<String> logged = new ArrayList<>();
+    private final Logger interceptorLog = org.jboss.logmanager.Logger.getLogger(LoggingInterceptor.class.getName());
+    private final Handler capture = new Handler() {
+        @Override
+        public void publish(LogRecord record) {
+            logged.add(record instanceof ExtLogRecord ext ? ext.getFormattedMessage() : record.getMessage());
+        }
+
+        @Override
+        public void flush() {
+        }
+
+        @Override
+        public void close() {
+        }
+    };
+
+    private List<String> lines(String kind) {
+        return logged.stream().filter(line -> line.startsWith("[-,-] " + kind + ": ")).toList();
+    }
+
+    private String requestLine() {
+        List<String> lines = lines("Req");
+        assertEquals(1, lines.size(), "request lines: " + logged);
+        return lines.get(0);
+    }
+
+    private String responseLine() {
+        List<String> lines = lines("Res");
+        assertEquals(1, lines.size(), "response lines: " + logged);
+        return lines.get(0);
+    }
+
     @BeforeEach
     void setUp() {
+        capture.setLevel(Level.ALL);
+        interceptorLog.addHandler(capture);
+
         span = mock(Span.class);
         SpanBuilder spanBuilder = mock(SpanBuilder.class);
         uriInfo = mock(UriInfo.class);
@@ -87,10 +127,14 @@ class LoggingInterceptorTest {
         lenient().when(uriInfo.getPath()).thenReturn("/api/test");
         lenient().when(uriInfo.getRequestUri()).thenReturn(URI.create("http://localhost/api/test"));
         lenient().when(requestContext.getMethod()).thenReturn("GET");
-        lenient().when(tracingLogger.getTraceContext()).thenReturn("trace-123");
         lenient().when(payloadLogging.enabled()).thenReturn(true);
         lenient().when(payloadLogging.maxLength()).thenReturn(1000);
         lenient().when(payloadLogging.excludedPaths()).thenReturn(Optional.empty());
+    }
+
+    @AfterEach
+    void tearDown() {
+        interceptorLog.removeHandler(capture);
     }
 
     @Test
@@ -106,8 +150,8 @@ class LoggingInterceptorTest {
 
         verify(requestContext, never()).getEntityStream();
         verify(responseContext, never()).getEntity();
-        verify(tracingLogger, never()).logRequest(anyString(), anyString(), any());
-        verify(tracingLogger, never()).logResponse(anyString(), anyString(), anyInt(), any());
+        assertEquals("[-,-] Req: POST /api/test", requestLine());
+        assertEquals("[-,-] Res: POST /api/test | 200 | 0ms", responseLine());
         verify(span, times(2)).end();
     }
 
@@ -125,8 +169,8 @@ class LoggingInterceptorTest {
 
         verify(requestContext, never()).getEntityStream();
         verify(responseContext, never()).getEntity();
-        verify(tracingLogger).logRequest(eq("POST"), eq("api/upload/foto"), eq("[omitted]"));
-        verify(tracingLogger).logResponse(eq("POST"), eq("api/upload/foto"), eq(200), eq("[omitted]"));
+        assertEquals("[-,-] Req: POST api/upload/foto | body: [omitted]", requestLine());
+        assertEquals("[-,-] Res: POST api/upload/foto | 200 | 0ms | body: [omitted]", responseLine());
     }
 
     @Test
@@ -139,11 +183,12 @@ class LoggingInterceptorTest {
 
         when(payloadLogging.maxLength()).thenReturn(10);
         interceptor.filter(requestContext, responseContext);
-        verify(tracingLogger).logResponse(eq("GET"), eq("/api/test"), eq(200), eq("xxxxxxxxxx... [truncated]"));
-
         when(payloadLogging.maxLength()).thenReturn(0);
         interceptor.filter(requestContext, responseContext);
-        verify(tracingLogger).logResponse(eq("GET"), eq("/api/test"), eq(200), eq(largeResponse));
+
+        assertEquals(List.of(
+                "[-,-] Res: GET /api/test | 200 | 0ms | body: xxxxxxxxxx... [truncated]",
+                "[-,-] Res: GET /api/test | 200 | 0ms | body: " + largeResponse), lines("Res"));
     }
 
     @Test
@@ -158,8 +203,8 @@ class LoggingInterceptorTest {
 
         interceptor.filter(requestContext, responseContext);
 
-        verify(tracingLogger).logResponse(eq("GET"), eq("/api/test"), eq(200),
-                eq("{\"username\":\"budi\",\"accessToken\":\"***\"}"));
+        assertEquals("[-,-] Res: GET /api/test | 200 | 0ms | body: {\"username\":\"budi\",\"accessToken\":\"***\"}",
+                responseLine());
     }
 
     @Test
@@ -175,7 +220,7 @@ class LoggingInterceptorTest {
 
         verify(requestContext).setProperty(eq("start.time"), any());
         verify(requestContext).setProperty(eq("request.body"), eq(json));
-        verify(tracingLogger).logRequest(eq("POST"), eq("/api/test"), eq(json));
+        assertEquals("[-,-] Req: POST /api/test | body: " + json, requestLine());
         verify(span).end();
     }
 
@@ -189,9 +234,9 @@ class LoggingInterceptorTest {
 
         interceptor.filter(requestContext);
 
-        String logged = "{\"username\":\"budi\",\"password\":\"***\"}";
-        verify(requestContext).setProperty(eq("request.body"), eq(logged));
-        verify(tracingLogger).logRequest(eq("POST"), eq("/api/test"), eq(logged));
+        String masked = "{\"username\":\"budi\",\"password\":\"***\"}";
+        verify(requestContext).setProperty(eq("request.body"), eq(masked));
+        assertEquals("[-,-] Req: POST /api/test | body: " + masked, requestLine());
         // The original body is still passed on to the endpoint
         org.mockito.ArgumentCaptor<InputStream> forwarded = org.mockito.ArgumentCaptor.forClass(InputStream.class);
         verify(requestContext).setEntityStream(forwarded.capture());
@@ -223,7 +268,7 @@ class LoggingInterceptorTest {
 
         verify(requestContext, never()).getEntityStream();
         verify(requestContext).setProperty(eq("request.body"), eq("[omitted]"));
-        verify(tracingLogger).logRequest(eq("POST"), eq("/api/auth/login"), eq("[omitted]"));
+        assertEquals("[-,-] Req: POST /api/auth/login | body: [omitted]", requestLine());
     }
 
     @Test
@@ -237,7 +282,38 @@ class LoggingInterceptorTest {
         interceptor.filter(requestContext, responseContext);
 
         verify(responseContext, never()).getEntity();
-        verify(tracingLogger).logResponse(eq("POST"), eq("/api/auth/refresh"), eq(200), eq("[omitted]"));
+        assertTrue(responseLine().endsWith(" | body: [omitted]"), responseLine());
+    }
+
+    @Test
+    @DisplayName("customer portal auth bodies are never read or logged either")
+    void testCustomerAuthBodiesOmitted() throws IOException {
+        when(uriInfo.getPath()).thenReturn("api/customer/auth/login");
+        when(requestContext.getMethod()).thenReturn("POST");
+        when(requestContext.getHeaderString("Content-Type")).thenReturn("application/json");
+        when(responseContext.getStatus()).thenReturn(200);
+
+        interceptor.filter(requestContext);
+        interceptor.filter(requestContext, responseContext);
+
+        verify(requestContext, never()).getEntityStream();
+        verify(responseContext, never()).getEntity();
+        assertEquals("[-,-] Req: POST api/customer/auth/login | body: [omitted]", requestLine());
+        assertEquals("[-,-] Res: POST api/customer/auth/login | 200 | 0ms | body: [omitted]", responseLine());
+    }
+
+    @Test
+    @DisplayName("other customer endpoints still have their bodies logged")
+    void testOtherCustomerBodiesLogged() throws IOException {
+        when(uriInfo.getPath()).thenReturn("/api/customer/vehicles");
+        when(requestContext.getMethod()).thenReturn("POST");
+        when(requestContext.getHeaderString("Content-Type")).thenReturn("application/json");
+        String json = "{\"nopol\":\"B1234XYZ\"}";
+        when(requestContext.getEntityStream()).thenReturn(new ByteArrayInputStream(json.getBytes()));
+
+        interceptor.filter(requestContext);
+
+        assertEquals("[-,-] Req: POST /api/customer/vehicles | body: " + json, requestLine());
     }
 
     @Test
@@ -248,7 +324,8 @@ class LoggingInterceptorTest {
         interceptor.filter(requestContext);
 
         verify(requestContext).setProperty(eq("request.body"), eq(""));
-        verify(tracingLogger).logRequest(eq("GET"), eq("/api/test"), eq(""));
+        // Nothing to show, so the line carries no body part at all
+        assertEquals("[-,-] Req: GET /api/test", requestLine());
     }
 
     @Test
@@ -274,7 +351,7 @@ class LoggingInterceptorTest {
 
         interceptor.filter(requestContext, responseContext);
 
-        verify(tracingLogger).logResponse(eq("GET"), eq("/api/test"), eq(200), anyString());
+        assertEquals("[-,-] Res: GET /api/test | 200 | 0ms | body: {\"result\":\"ok\"}", responseLine());
         verify(span).end();
     }
 
@@ -298,7 +375,7 @@ class LoggingInterceptorTest {
 
         interceptor.filter(requestContext, responseContext);
 
-        verify(tracingLogger).logResponse(eq("GET"), eq("/api/test"), eq(200), eq(""));
+        assertEquals("[-,-] Res: GET /api/test | 200 | 0ms", responseLine());
     }
 
     @Test
@@ -311,7 +388,7 @@ class LoggingInterceptorTest {
 
         interceptor.filter(requestContext, responseContext);
 
-        verify(tracingLogger).logResponse(eq("GET"), eq("/api/test"), eq(200), argThat(s -> ((String) s).endsWith("... [truncated]")));
+        assertTrue(responseLine().endsWith("... [truncated]"), responseLine());
     }
 
     @Test
@@ -344,7 +421,10 @@ class LoggingInterceptorTest {
         when(responseContext.getMediaType()).thenReturn(MediaType.valueOf("text/plain"));
         interceptor.filter(requestContext, responseContext);
 
-        verify(tracingLogger, times(3)).logResponse(eq("GET"), eq("/api/test"), eq(200), eq(""));
+        assertEquals(List.of(
+                "[-,-] Res: GET /api/test | 200 | 0ms",
+                "[-,-] Res: GET /api/test | 200 | 0ms",
+                "[-,-] Res: GET /api/test | 200 | 0ms"), lines("Res"));
     }
 
     /** Reading the entity must never turn a successful response into a failure. */
@@ -355,7 +435,7 @@ class LoggingInterceptorTest {
         when(responseContext.getEntity()).thenThrow(new IllegalStateException("entity already consumed"));
 
         assertDoesNotThrow(() -> interceptor.filter(requestContext, responseContext));
-        verify(tracingLogger).logResponse(eq("GET"), eq("/api/test"), eq(200), eq(""));
+        assertEquals("[-,-] Res: GET /api/test | 200 | 0ms", responseLine());
     }
 
     /** Without an OpenTelemetry Tracer bean the interceptor falls back to a no-op tracer. */
