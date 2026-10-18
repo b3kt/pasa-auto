@@ -17,7 +17,7 @@ no pricing in the customer work-order view).
 | 06 Pembelian flow | Numbering, header + lines, partial updates, filters |
 | 07 Absensi | Clock-in/out state machine, absences, history, monthly summary |
 | 08 Administration | Users and the temporary-password lockdown, roles, permissions, RBAC, system parameters, audit, caches, summary |
-| 09 Customer portal | Gate, registration, linking, vehicles, claims plus staff approval, profile, bookings plus staff review, work orders, session |
+| 09 Customer portal | Gate, registration, email links (verify, resend, forgot/reset password), linking, vehicles, claims plus staff approval, profile, bookings plus staff review, work orders, session |
 | 99 Teardown | Removes fixtures, restores the portal switch, logs every session out |
 
 The folders depend on each other (fixtures, tokens, cookies), so **run the whole collection in
@@ -95,8 +95,11 @@ After adding or changing endpoints, check that every operation in the OpenAPI sp
 somewhere. The script exits 1 and lists anything uncovered:
 
 ```bash
-node src/test/postman/check-coverage.mjs http://localhost:8080/openapi?format=json
+node src/test/postman/check-coverage.mjs "http://127.0.0.1:9000/openapi?format=json"
 ```
+
+The spec is served on the management interface (`QUARKUS_MANAGEMENT_HOST`/`QUARKUS_MANAGEMENT_PORT`,
+`127.0.0.1:9000` by default), not on the application port.
 
 Some tests are expected to fail until their bugs are fixed. See
 [docs/api-regression-findings.md](../../../docs/api-regression-findings.md).

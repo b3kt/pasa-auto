@@ -225,9 +225,12 @@
           "pm.test('[global] no 5xx server error', function () {",
           "  pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.below(500);",
           "});",
-          "pm.test('[global] not locked out by the login throttle (429: wait 15 min or raise LOGIN_MAX_FAILURES_PER_IP)', function () {",
-          "  pm.expect(pm.response.code).to.not.eql(429);",
-          "});",
+          "// Only sign-ins are throttled per IP; other 429s (e.g. the email cooldown) are asserted by their own tests",
+          "if (/\\/login$/.test(pm.request.url.getPath())) {",
+          "  pm.test('[global] not locked out by the login throttle (429: wait 15 min or raise LOGIN_MAX_FAILURES_PER_IP)', function () {",
+          "    pm.expect(pm.response.code).to.not.eql(429);",
+          "  });",
+          "}",
           "var maxMs = Number(U.get('maxResponseMs') || 5000);",
           "pm.test('[global] responds within ' + maxMs + ' ms', function () { pm.expect(pm.response.responseTime).to.be.below(maxMs); });",
           "var ct = pm.response.headers.get('Content-Type') || '';",
@@ -328,8 +331,22 @@
           "name": "Refresh without any refresh token -> 401",
           "request": {
             "method": "POST",
-            "header": [],
-            "url": "{{baseUrl}}/api/auth/refresh"
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -811,8 +828,22 @@
           "name": "Refresh (cookie) rotates the refresh token",
           "request": {
             "method": "POST",
-            "header": [],
-            "url": "{{baseUrl}}/api/auth/refresh"
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -11843,9 +11874,22 @@
                   {
                     "key": "Authorization",
                     "value": "Bearer {{tempUserToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
                   }
                 ],
-                "url": "{{baseUrl}}/api/auth/logout"
+                "url": "{{baseUrl}}/api/auth/logout",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
               },
               "event": [
                 {
@@ -11864,8 +11908,22 @@
               "name": "Refresh after logout -> 401",
               "request": {
                 "method": "POST",
-                "header": [],
-                "url": "{{baseUrl}}/api/auth/refresh"
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/auth/refresh",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
               },
               "event": [
                 {
@@ -15186,6 +15244,688 @@
           ]
         },
         {
+          "name": "Email links (verify / reset)",
+          "item": [
+            {
+              "name": "Resend verification without token -> 401",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": "{{baseUrl}}/api/customer/auth/resend-verification"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.unauthorized();"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Resend verification with a staff token -> 403",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{ownerToken}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/resend-verification"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.forbidden();"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Resend verification: phone-only account -> 400",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{customer3Token}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/resend-verification"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.fail(400, 'This account has no email address');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Resend verification: customer 1 (sent, or still in the cooldown after registering)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{customerToken}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/resend-verification",
+                "description": "Registration already mailed a link, so this lands inside the per-account cooldown (429) unless the server runs with a cooldown shorter than the time since registering."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "if (pm.response.code === 429) {",
+                      "  U.fail(429, 'Too many emails requested');",
+                      "  pm.test('Retry-After header is a positive number of seconds', function () {",
+                      "    pm.expect(Number(pm.response.headers.get('Retry-After'))).to.be.above(0);",
+                      "  });",
+                      "} else {",
+                      "  U.fields(U.ok(), { alreadyVerified: false });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Resend verification again at once -> 429 with Retry-After",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{customerToken}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/resend-verification"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.fail(429, 'Too many emails requested');",
+                      "pm.test('Retry-After header is a positive number of seconds', function () {",
+                      "  pm.expect(Number(pm.response.headers.get('Retry-After'))).to.be.above(0);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Verify email: blank token -> 400",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/verify-email",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.badRequest('Token harus diisi');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Verify email: missing body -> 400",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/verify-email",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.badRequest('Token harus diisi');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Verify email: unknown token -> 410 (no session needed)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/verify-email",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"qa-unknown-{{runId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.fail(410, 'This link is invalid or has expired');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Verify email: unknown token with a customer session -> still 410",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{customerToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/verify-email",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"qa-unknown-{{runId}}-2\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.fail(410, 'This link is invalid or has expired');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Forgot password: blank email -> 400",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/forgot-password",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.badRequest('Email harus diisi');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Forgot password: invalid email -> 400",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/forgot-password",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"not-an-email\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.badRequest('Email tidak valid');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Forgot password: registered email",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/forgot-password",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{customer2Email}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.ok();",
+                      "var b = U.json();",
+                      "pm.test('generic message that does not confirm the account', function () { pm.expect(b.message).to.include('If the email is registered'); });",
+                      "U.set('forgotPasswordBody', JSON.stringify(b));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Forgot password: unknown email -> identical answer (no account enumeration)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/forgot-password",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"nobody.{{customer2Email}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.ok();",
+                      "pm.test('body is identical to the registered-email answer', function () { pm.expect(JSON.stringify(U.json())).to.eql(U.get('forgotPasswordBody')); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Forgot password: registered email upper-cased -> same answer",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/forgot-password",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{customer2EmailLoud}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.set('customer2EmailLoud', U.get('customer2Email').toUpperCase());"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.ok();",
+                      "pm.test('body is identical to the first answer', function () { pm.expect(JSON.stringify(U.json())).to.eql(U.get('forgotPasswordBody')); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Forgot password: repeated inside the cooldown -> still the same 200 (throttled silently)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/forgot-password",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{customer2Email}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.ok();",
+                      "pm.test('a throttled request is not revealed', function () { pm.expect(JSON.stringify(U.json())).to.eql(U.get('forgotPasswordBody')); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Requesting a reset leaves the existing session working",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{customer2Token}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/me"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.fields(U.ok(), { linked: false });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reset password: missing token -> 400",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/reset-password",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"newPassword\": \"{{customerPasswordNew}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.badRequest('Token harus diisi');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reset password: blank new password -> 400",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/reset-password",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"qa-unknown-{{runId}}\",\n  \"newPassword\": \"\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.badRequest('Password harus diisi');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reset password: unknown token -> 410",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/reset-password",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"qa-unknown-{{runId}}\",\n  \"newPassword\": \"{{customerPasswordNew}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.fail(410, 'This link is invalid or has expired');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reset password: unknown token and a weak password -> 410 (the link is checked first)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/reset-password",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"qa-unknown-{{runId}}\",\n  \"newPassword\": \"short\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.fail(410, 'This link is invalid or has expired');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Failed reset attempts leave the session working",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{customer2Token}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/me"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "var U = makeU(pm);",
+                      "U.ok();"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "Unlinked account",
           "item": [
             {
@@ -18009,9 +18749,22 @@
                   {
                     "key": "Authorization",
                     "value": "Bearer {{customerToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
                   }
                 ],
-                "url": "{{baseUrl}}/api/customer/auth/logout"
+                "url": "{{baseUrl}}/api/customer/auth/logout",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
               },
               "event": [
                 {
@@ -18030,8 +18783,22 @@
               "name": "Refresh after logout -> 401",
               "request": {
                 "method": "POST",
-                "header": [],
-                "url": "{{baseUrl}}/api/customer/auth/refresh"
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/refresh",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
               },
               "event": [
                 {
@@ -18060,8 +18827,22 @@
               "name": "Logout without a customer token -> 401",
               "request": {
                 "method": "POST",
-                "header": [],
-                "url": "{{baseUrl}}/api/customer/auth/logout"
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/customer/auth/logout",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
               },
               "event": [
                 {
@@ -18084,9 +18865,22 @@
                   {
                     "key": "Authorization",
                     "value": "Bearer {{customer2Token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
                   }
                 ],
-                "url": "{{baseUrl}}/api/customer/auth/logout"
+                "url": "{{baseUrl}}/api/customer/auth/logout",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
               },
               "event": [
                 {
@@ -18109,9 +18903,22 @@
                   {
                     "key": "Authorization",
                     "value": "Bearer {{customer3Token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
                   }
                 ],
-                "url": "{{baseUrl}}/api/customer/auth/logout"
+                "url": "{{baseUrl}}/api/customer/auth/logout",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
               },
               "event": [
                 {
@@ -18265,9 +19072,22 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/api/auth/logout"
+            "url": "{{baseUrl}}/api/auth/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -18290,9 +19110,22 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{karyawanToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/api/auth/logout"
+            "url": "{{baseUrl}}/api/auth/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -18315,9 +19148,22 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{ownerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/api/auth/logout"
+            "url": "{{baseUrl}}/api/auth/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -18336,8 +19182,22 @@
           "name": "Logged-out session cannot refresh",
           "request": {
             "method": "POST",
-            "header": [],
-            "url": "{{baseUrl}}/api/auth/refresh"
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {

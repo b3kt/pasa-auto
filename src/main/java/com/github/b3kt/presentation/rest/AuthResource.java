@@ -11,6 +11,7 @@ import com.github.b3kt.application.dto.LoginResponse;
 import com.github.b3kt.application.dto.UserInfo;
 import com.github.b3kt.application.service.AuthService;
 import com.github.b3kt.domain.exception.AuthenticationException;
+import com.github.b3kt.infrastructure.security.Roles;
 import com.github.b3kt.presentation.exception.RestErrorLogger;
 import jakarta.annotation.security.PermitAll;
 import jakarta.enterprise.context.RequestScoped;
@@ -164,6 +165,9 @@ public class AuthResource {
     })
     public Response logout(com.github.b3kt.application.dto.RefreshTokenRequest request,
             @CookieParam(REFRESH_COOKIE) String refreshCookie) {
+        if (isCustomerToken()) {
+            return staffSessionRequired();
+        }
         // The access token stays valid until it expires (short-lived); revoking the refresh token ends the session
         String refreshToken = refreshCookie != null && !refreshCookie.isBlank()
                 ? refreshCookie
@@ -201,6 +205,9 @@ public class AuthResource {
         )
     })
     public Response getCurrentUser() {
+        if (isCustomerToken()) {
+            return staffSessionRequired();
+        }
         try {
             UserInfo userInfo = authService.getUserInfo(jwt);
             return Response.ok(ApiResponse.success(userInfo)).build();
@@ -228,6 +235,9 @@ public class AuthResource {
         @APIResponse(responseCode = "401", description = "Not authenticated")
     })
     public Response updateProfile(@Valid com.github.b3kt.application.dto.UpdateProfileRequest request) {
+        if (isCustomerToken()) {
+            return staffSessionRequired();
+        }
         String username = identity.getPrincipal().getName();
         try {
             UserInfo userInfo = authService.updateProfile(username, request.getEmail());
@@ -258,6 +268,9 @@ public class AuthResource {
             content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ApiResponse.class)))
     })
     public Response changePassword(@Valid com.github.b3kt.application.dto.ChangePasswordRequest request) {
+        if (isCustomerToken()) {
+            return staffSessionRequired();
+        }
         // A stolen session must not be usable to guess the current password without limit
         String username = identity.getPrincipal().getName();
         String clientIp = clientIp();
@@ -340,6 +353,21 @@ public class AuthResource {
      * scripts (and anything injected into them) cannot read it. The body still carries the short-lived
      * access token, which the SPA sends as a bearer header.
      */
+    /**
+     * The staff session endpoints are only {@code @Authenticated}, not role-restricted: a staff token that
+     * still needs its temporary password changed carries no roles. A customer-portal token is a valid JWT
+     * too, so it is turned away explicitly; customers have their own /api/customer/auth endpoints.
+     */
+    private boolean isCustomerToken() {
+        return identity.hasRole(Roles.CUSTOMER);
+    }
+
+    private static Response staffSessionRequired() {
+        return Response.status(Response.Status.FORBIDDEN)
+                .entity(ApiResponse.error("This endpoint requires a staff session"))
+                .build();
+    }
+
     private Response withRefreshCookie(Response.ResponseBuilder builder, LoginResponse response) {
         if (response == null) {
             return builder.build();

@@ -142,9 +142,12 @@ var U = makeU(pm);
 pm.test('[global] no 5xx server error', function () {
   pm.expect(pm.response.code, pm.response.text().slice(0, 300)).to.be.below(500);
 });
-pm.test('[global] not locked out by the login throttle (429: wait 15 min or raise LOGIN_MAX_FAILURES_PER_IP)', function () {
-  pm.expect(pm.response.code).to.not.eql(429);
-});
+// Only sign-ins are throttled per IP; other 429s (e.g. the email cooldown) are asserted by their own tests
+if (/\/login$/.test(pm.request.url.getPath())) {
+  pm.test('[global] not locked out by the login throttle (429: wait 15 min or raise LOGIN_MAX_FAILURES_PER_IP)', function () {
+    pm.expect(pm.response.code).to.not.eql(429);
+  });
+}
 var maxMs = Number(U.get('maxResponseMs') || 5000);
 pm.test('[global] responds within ' + maxMs + ' ms', function () { pm.expect(pm.response.responseTime).to.be.below(maxMs); });
 var ct = pm.response.headers.get('Content-Type') || '';
@@ -176,9 +179,15 @@ const TOKENS = {
 
 const lines = (s) => (Array.isArray(s) ? s : String(s).trim().split('\n'));
 
+// refresh/logout take an optional JSON body ({ refreshToken }) next to the cookie, so a body-less POST is
+// answered 415 by their JSON @Consumes. Both SPAs always post {}; the suite does the same unless a request
+// sets its own body.
+const JSON_BODY_BY_DEFAULT = /^\/api\/(customer\/)?auth\/(refresh|logout)$/;
+
 /** Request item. A "#{{var}}" string in a body becomes an unquoted {{var}} so numeric ids stay numbers. */
 function r(name, method, path, opts = {}) {
-  const { as = 'none', body, query, pre, test, noRedirect, desc, headers = [] } = opts;
+  const { as = 'none', query, pre, test, noRedirect, desc, headers = [] } = opts;
+  const body = opts.body === undefined && method === 'POST' && JSON_BODY_BY_DEFAULT.test(path) ? {} : opts.body;
   const header = [...headers];
   if (TOKENS[as]) header.push({ key: 'Authorization', value: `Bearer ${TOKENS[as]}` });
   let raw = `{{baseUrl}}${path}`;
@@ -1579,6 +1588,97 @@ U.set('customer3Token', d.token);
     r('Customer token on a staff endpoint -> 403', 'GET', '/api/pazaauto/pelanggan', { as: 'customer', test: 'U.forbidden();' }),
     r('Customer token on staff /api/auth/me', 'GET', '/api/auth/me', {
       as: 'customer', test: "pm.test('not treated as a staff session', function () { pm.expect([401, 403]).to.include(pm.response.code); });",
+    }),
+  ]),
+  // The tokens themselves only travel by email, so the redeem paths are exercised with unknown and
+  // malformed tokens; the throttling, enumeration resistance and session effects are checked directly.
+  f('Email links (verify / reset)', [
+    r('Resend verification without token -> 401', 'POST', '/api/customer/auth/resend-verification', { test: 'U.unauthorized();' }),
+    r('Resend verification with a staff token -> 403', 'POST', '/api/customer/auth/resend-verification', { as: 'owner', test: 'U.forbidden();' }),
+    r('Resend verification: phone-only account -> 400', 'POST', '/api/customer/auth/resend-verification', {
+      as: 'customer3', test: "U.fail(400, 'This account has no email address');",
+    }),
+    r('Resend verification: customer 1 (sent, or still in the cooldown after registering)', 'POST', '/api/customer/auth/resend-verification', {
+      as: 'customer',
+      desc: 'Registration already mailed a link, so this lands inside the per-account cooldown (429) unless the server runs with a cooldown shorter than the time since registering.',
+      test: String.raw`
+if (pm.response.code === 429) {
+  U.fail(429, 'Too many emails requested');
+  pm.test('Retry-After header is a positive number of seconds', function () {
+    pm.expect(Number(pm.response.headers.get('Retry-After'))).to.be.above(0);
+  });
+} else {
+  U.fields(U.ok(), { alreadyVerified: false });
+}
+`,
+    }),
+    r('Resend verification again at once -> 429 with Retry-After', 'POST', '/api/customer/auth/resend-verification', {
+      as: 'customer',
+      test: String.raw`
+U.fail(429, 'Too many emails requested');
+pm.test('Retry-After header is a positive number of seconds', function () {
+  pm.expect(Number(pm.response.headers.get('Retry-After'))).to.be.above(0);
+});
+`,
+    }),
+    r('Verify email: blank token -> 400', 'POST', '/api/customer/auth/verify-email', { body: { token: '' }, test: "U.badRequest('Token harus diisi');" }),
+    r('Verify email: missing body -> 400', 'POST', '/api/customer/auth/verify-email', { body: {}, test: "U.badRequest('Token harus diisi');" }),
+    r('Verify email: unknown token -> 410 (no session needed)', 'POST', '/api/customer/auth/verify-email', {
+      body: { token: 'qa-unknown-{{runId}}' }, test: "U.fail(410, 'This link is invalid or has expired');",
+    }),
+    r('Verify email: unknown token with a customer session -> still 410', 'POST', '/api/customer/auth/verify-email', {
+      as: 'customer', body: { token: 'qa-unknown-{{runId}}-2' }, test: "U.fail(410, 'This link is invalid or has expired');",
+    }),
+    r('Forgot password: blank email -> 400', 'POST', '/api/customer/auth/forgot-password', { body: { email: '' }, test: "U.badRequest('Email harus diisi');" }),
+    r('Forgot password: invalid email -> 400', 'POST', '/api/customer/auth/forgot-password', { body: { email: 'not-an-email' }, test: "U.badRequest('Email tidak valid');" }),
+    r('Forgot password: registered email', 'POST', '/api/customer/auth/forgot-password', {
+      body: { email: '{{customer2Email}}' },
+      test: String.raw`
+U.ok();
+var b = U.json();
+pm.test('generic message that does not confirm the account', function () { pm.expect(b.message).to.include('If the email is registered'); });
+U.set('forgotPasswordBody', JSON.stringify(b));
+`,
+    }),
+    r('Forgot password: unknown email -> identical answer (no account enumeration)', 'POST', '/api/customer/auth/forgot-password', {
+      body: { email: 'nobody.{{customer2Email}}' },
+      test: String.raw`
+U.ok();
+pm.test('body is identical to the registered-email answer', function () { pm.expect(JSON.stringify(U.json())).to.eql(U.get('forgotPasswordBody')); });
+`,
+    }),
+    r('Forgot password: registered email upper-cased -> same answer', 'POST', '/api/customer/auth/forgot-password', {
+      pre: "U.set('customer2EmailLoud', U.get('customer2Email').toUpperCase());",
+      body: { email: '{{customer2EmailLoud}}' },
+      test: String.raw`
+U.ok();
+pm.test('body is identical to the first answer', function () { pm.expect(JSON.stringify(U.json())).to.eql(U.get('forgotPasswordBody')); });
+`,
+    }),
+    r('Forgot password: repeated inside the cooldown -> still the same 200 (throttled silently)', 'POST', '/api/customer/auth/forgot-password', {
+      body: { email: '{{customer2Email}}' },
+      test: String.raw`
+U.ok();
+pm.test('a throttled request is not revealed', function () { pm.expect(JSON.stringify(U.json())).to.eql(U.get('forgotPasswordBody')); });
+`,
+    }),
+    r('Requesting a reset leaves the existing session working', 'GET', '/api/customer/auth/me', {
+      as: 'customer2', test: "U.fields(U.ok(), { linked: false });",
+    }),
+    r('Reset password: missing token -> 400', 'POST', '/api/customer/auth/reset-password', {
+      body: { newPassword: '{{customerPasswordNew}}' }, test: "U.badRequest('Token harus diisi');",
+    }),
+    r('Reset password: blank new password -> 400', 'POST', '/api/customer/auth/reset-password', {
+      body: { token: 'qa-unknown-{{runId}}', newPassword: '' }, test: "U.badRequest('Password harus diisi');",
+    }),
+    r('Reset password: unknown token -> 410', 'POST', '/api/customer/auth/reset-password', {
+      body: { token: 'qa-unknown-{{runId}}', newPassword: '{{customerPasswordNew}}' }, test: "U.fail(410, 'This link is invalid or has expired');",
+    }),
+    r('Reset password: unknown token and a weak password -> 410 (the link is checked first)', 'POST', '/api/customer/auth/reset-password', {
+      body: { token: 'qa-unknown-{{runId}}', newPassword: 'short' }, test: "U.fail(410, 'This link is invalid or has expired');",
+    }),
+    r('Failed reset attempts leave the session working', 'GET', '/api/customer/auth/me', {
+      as: 'customer2', test: 'U.ok();',
     }),
   ]),
   f('Unlinked account', [

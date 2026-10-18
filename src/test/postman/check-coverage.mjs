@@ -3,14 +3,14 @@
  * Lists OpenAPI operations that the regression collection never calls, so a new endpoint can't slip
  * in untested. Exits 1 when something is uncovered.
  *
- *   node src/test/postman/check-coverage.mjs http://localhost:8080/openapi?format=json
+ *   node src/test/postman/check-coverage.mjs http://127.0.0.1:9000/openapi?format=json   (management port)
  *   node src/test/postman/check-coverage.mjs path/to/openapi.json
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const source = process.argv[2] || 'http://localhost:8080/openapi?format=json';
+const source = process.argv[2] || 'http://127.0.0.1:9000/openapi?format=json';
 const spec = /^https?:/.test(source)
   ? await (await fetch(source)).json()
   : JSON.parse(readFileSync(source, 'utf8'));

@@ -109,6 +109,11 @@ public class KendaraanOwnershipService {
         if (ownershipRepository.findCurrentByNopol(nopol).isPresent()) {
             throw new IllegalArgumentException("Vehicle " + nopol + " is already owned by another customer");
         }
+        // A new vehicle needs its brand: the master lookup can't match a null merk, and creating one
+        // without a name used to fail as a 500
+        if (merk == null || merk.isBlank()) {
+            throw new IllegalArgumentException("merk is required for a new vehicle");
+        }
 
         TbKendaraanEntity master = findOrCreateMaster(merk, jenis);
         TbPelangganKendaraanEntity opened = ownershipRepository.openOwnership(
