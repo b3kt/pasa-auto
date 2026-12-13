@@ -7,6 +7,8 @@ export default {
 
   common: {
     menu: 'Menu',
+    themeToLight: 'Switch to light mode',
+    themeToDark: 'Switch to dark mode',
     linkNow: 'Link now',
     cancel: 'Cancel',
     close: 'Close',

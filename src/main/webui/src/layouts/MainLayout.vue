@@ -2,13 +2,23 @@
   <q-layout view="lHh Lpr lFf">
     <q-header elevated>
       <q-toolbar>
-        <q-toolbar-title class="text-uppercase text-bold" shrink>
+        <q-btn
+          v-if="authStore.isLoggedIn"
+          flat
+          dense
+          round
+          icon="menu"
+          :aria-label="t('menu')"
+          class="lt-md q-mr-sm"
+          @click="drawer = !drawer"
+        />
+        <q-toolbar-title class="text-uppercase text-bold ellipsis">
           {{ $t('app.constant.app_name') }}
         </q-toolbar-title>
 
         <q-separator vertical inset dark class="q-mx-md gt-sm" />
 
-        <div class="q-pa-sm q-pl-md row items-center xs-hide" >
+        <div class="q-pa-sm q-pl-md row items-center gt-sm" >
           <template v-for="menu in linksList" :key="menu.title">
             <template v-if="menu.visible">
               <!-- Single-page items render as a plain button, not a dropdown -->
@@ -62,12 +72,23 @@
         <q-space />
 
         <div class="q-gutter-sm row items-center no-wrap">
+          <q-btn
+            flat
+            dense
+            round
+            :icon="isDark ? 'light_mode' : 'dark_mode'"
+            :aria-label="isDark ? t('themeToLight') : t('themeToDark')"
+            @click="toggle"
+          >
+            <q-tooltip>{{ isDark ? t('themeToLight') : t('themeToDark') }}</q-tooltip>
+          </q-btn>
+
           <span v-if="appVersion" class="text-caption q-mr-sm gt-sm">v{{ appVersion }}</span>
 
-          <q-btn flat no-caps v-if="authStore.isLoggedIn">
+          <q-btn flat no-caps v-if="authStore.isLoggedIn" :aria-label="user.username">
             <div class="row items-center no-wrap">
               <q-icon name="person" class="q-mr-xs" />
-              <div class="text-center">
+              <div class="text-center gt-xs">
                 {{ user.username }}
               </div>
             </div>
@@ -99,6 +120,18 @@
                   </q-item-section>
                   <q-item-section>{{ $t('changePassword') }}</q-item-section>
                 </q-item>
+                <template v-if="canInstall">
+                  <q-separator />
+                  <q-item clickable v-close-popup @click="installApp">
+                    <q-item-section avatar>
+                      <q-icon name="install_desktop" />
+                    </q-item-section>
+                    <q-item-section>
+                      <q-item-label>{{ $t('installApp') }}</q-item-label>
+                      <q-item-label caption>{{ $t('installAppHint') }}</q-item-label>
+                    </q-item-section>
+                  </q-item>
+                </template>
                 <q-separator />
                 <q-item-label class="q-py-xs" header>{{ $t('language') }}</q-item-label>
                 <q-item
@@ -128,6 +161,49 @@
       </q-toolbar>
     </q-header>
 
+    <!-- Mobile/tablet navigation mirrors the desktop menu above -->
+    <q-drawer v-if="authStore.isLoggedIn" v-model="drawer" side="left" bordered class="lt-md">
+      <q-list padding>
+        <template v-for="menu in linksList" :key="menu.title">
+          <template v-if="menu.visible">
+            <q-item
+              v-if="menu.link"
+              v-ripple
+              clickable
+              :to="menu.link"
+              @click="drawer = false"
+            >
+              <q-item-section avatar>
+                <q-icon :name="menu.icon" />
+              </q-item-section>
+              <q-item-section>{{ menu.title }}</q-item-section>
+            </q-item>
+
+            <q-expansion-item v-else :icon="menu.icon" :label="menu.title" expand-icon-toggle>
+              <q-list dense padding>
+                <q-item
+                  v-for="child in visibleChildren(menu)"
+                  :key="child.title"
+                  v-ripple
+                  clickable
+                  :to="child.link"
+                  @click="drawer = false"
+                >
+                  <q-item-section avatar>
+                    <q-icon :name="child.icon" />
+                  </q-item-section>
+                  <q-item-section>
+                    <q-item-label>{{ child.title }}</q-item-label>
+                    <q-item-label v-if="child.caption" caption>{{ child.caption }}</q-item-label>
+                  </q-item-section>
+                </q-item>
+              </q-list>
+            </q-expansion-item>
+          </template>
+        </template>
+      </q-list>
+    </q-drawer>
+
     <q-page-container>
       <router-view />
     </q-page-container>
@@ -143,14 +219,18 @@ import { useI18n } from 'vue-i18n'
 import langEnUS from 'quasar/lang/en-US'
 import langId from 'quasar/lang/id'
 import { api } from 'boot/axios'
+import { useTheme } from 'boot/theme'
+import { canInstall, promptInstall } from '../utils/pwaInstall.js'
 
 const router = useRouter()
 const $q = useQuasar()
 const { t, locale } = useI18n({ useScope: 'global' })
+const { isDark, toggle } = useTheme()
 const authStore = useAuthStore()
 
 const user = computed(() => authStore.user)
 const appVersion = ref('')
+const drawer = ref(false)
 
 const languages = [
   { code: 'id-ID', label: 'Bahasa Indonesia' },
@@ -166,6 +246,10 @@ function applyLanguage(code) {
   locale.value = code
   localStorage.setItem('locale', code)
   $q.lang.set(quasarLangByLocale[code] || langId)
+}
+
+async function installApp() {
+  await promptInstall()
 }
 
 onMounted(async () => {
@@ -184,6 +268,8 @@ const hasRole = (role) => {
   return user.value?.roles?.includes(role) || false
 }
 
+const visibleChildren = (menu) => (menu.children || []).filter((child) => child.visible !== false)
+
 const linksList = computed(() => [
   {
     title: t('app.menu.master.title'),
@@ -195,42 +281,42 @@ const linksList = computed(() => [
       {
         title: t('app.menu.master.employee.title'),
         caption: t('app.menu.master.employee.caption'),
-        icon: 'warehouse',
+        icon: 'badge',
         visible: hasRole('Admin') || hasRole('Owner'),
         link: '/pazaauto/karyawan'
       },
       {
         title: t('app.menu.master.service.title'),
         caption: t('app.menu.master.service.caption'),
-        icon: 'warehouse',
+        icon: 'build',
         visible: hasRole('Admin') || hasRole('Owner'),
         link: '/pazaauto/jasa'
       },
       {
         title: t('app.menu.master.product.title'),
         caption: t('app.menu.master.product.caption'),
-        icon: 'warehouse',
+        icon: 'inventory_2',
         visible: hasRole('Admin') || hasRole('Owner'),
         link: '/pazaauto/barang'
       },
       {
         title: t('app.menu.master.customer.title'),
         caption: t('app.menu.master.customer.caption'),
-        icon: 'warehouse',
+        icon: 'people',
         visible: hasRole('Admin') || hasRole('Owner'),
         link: '/pazaauto/pelanggan'
       },
       {
         title: t('app.menu.master.vehicle.title'),
         caption: t('app.menu.master.vehicle.caption'),
-        icon: 'warehouse',
+        icon: 'directions_car',
         visible: hasRole('Admin') || hasRole('Owner'),
         link: '/pazaauto/kendaraan'
       },
       {
         title: t('app.menu.master.supplier.title'),
         caption: t('app.menu.master.supplier.caption'),
-        icon: 'warehouse',
+        icon: 'local_shipping',
         visible: hasRole('Admin') || hasRole('Owner'),
         link: '/pazaauto/supplier'
       },
@@ -252,7 +338,7 @@ const linksList = computed(() => [
       {
         title: t('app.menu.process.order.title'),
         caption: t('app.menu.process.order.caption'),
-        icon: 'warehouse',
+        icon: 'assignment',
         link: '/pazaauto/spk',
         visible: hasRole('Admin') || hasRole('Owner'),
       }
@@ -267,14 +353,14 @@ const linksList = computed(() => [
       {
         title: t('app.menu.sales.buy.title'),
         caption: t('app.menu.sales.buy.caption'),
-        icon: 'warehouse',
+        icon: 'shopping_cart',
         visible: hasRole('Admin') || hasRole('Owner'),
         link: '/pazaauto/pembelian'
       },
       {
         title: t('app.menu.sales.sell.title'),
         caption: t('app.menu.sales.sell.caption'),
-        icon: 'warehouse',
+        icon: 'sell',
         visible: hasRole('Admin') || hasRole('Owner'),
         link: '/pazaauto/penjualan'
       },
@@ -296,14 +382,14 @@ const linksList = computed(() => [
       {
         title: t('app.menu.recap.buy.title'),
         caption: t('app.menu.recap.buy.caption'),
-        icon: 'warehouse',
+        icon: 'receipt_long',
         visible: hasRole('Admin') || hasRole('Owner'),
         link: '/pazaauto/rekap-pembelian'
       },
       {
         title: t('app.menu.recap.sell.title'),
         caption: t('app.menu.recap.sell.caption'),
-        icon: 'warehouse',
+        icon: 'bar_chart',
         visible: hasRole('Admin') || hasRole('Owner'),
         link: '/pazaauto/rekap-penjualan'
       },

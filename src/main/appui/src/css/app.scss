@@ -1,1 +1,216 @@
 // app global css in SCSS form
+
+// Shared tokens. Keeping these here makes the whole UI move and round off at the
+// same pace instead of mixing ad-hoc durations and radii from individual pages.
+:root {
+  --app-motion-fast: 120ms;
+  --app-motion-base: 180ms;
+  --app-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  --app-radius-sm: 8px;
+  --app-radius-md: 14px;
+  --app-radius-lg: 18px;
+  --app-shadow-1: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --app-shadow-2: 0 8px 24px rgba(16, 24, 40, 0.12);
+  --app-border: rgba(127, 127, 127, 0.24);
+
+  // Deeper neutral for dark surfaces: darker/less glaring than the light-mode grey,
+  // while keeping white text at 6.10:1 and at least 3:1 against the dark page.
+  --app-primary-dark: #626262;
+
+  // Grid surfaces. Components consume these so no light-only colour is baked in.
+  --app-grid-surface-bg: #ffffff;
+  --app-grid-chrome-bg: #fafafa;
+  --app-grid-selected-bg: #e3f2fd;
+  --app-grid-selected-hover-bg: #bbdefb;
+}
+
+body.body--dark {
+  --q-primary: var(--app-primary-dark);
+
+  --app-grid-surface-bg: #1d1d1d;
+  --app-grid-chrome-bg: #212121;
+  --app-grid-selected-bg: rgba(255, 255, 255, 0.1);
+  --app-grid-selected-hover-bg: rgba(255, 255, 255, 0.16);
+}
+
+.app-grid-surface {
+  background-color: var(--app-grid-surface-bg);
+}
+
+// Drawer menu icons use the app's primary colour.
+.q-drawer .q-item__section--avatar > .q-icon {
+  color: var(--q-primary);
+}
+
+// Dark mode stays flat: strip every box/text shadow, including Quasar's
+// elevation utilities and the header's layout-shadow pseudo element.
+body.body--dark,
+body.body--dark *,
+body.body--dark *::before,
+body.body--dark *::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+// Keep the document within the viewport on mobile; dialogs/tables scroll internally.
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  line-height: 1.5;
+}
+
+// Visual softness: gentle corners, quiet shadows and slightly looser type.
+.q-btn {
+  border-radius: var(--app-radius-sm);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.q-card,
+.q-table__card {
+  border-radius: var(--app-radius-md);
+  box-shadow: var(--app-shadow-1);
+}
+
+.q-card--bordered {
+  border: 1px solid var(--app-border);
+}
+
+.q-field--outlined .q-field__control,
+.q-field--filled .q-field__control,
+.q-item {
+  border-radius: var(--app-radius-sm);
+}
+
+.q-dialog .q-card,
+.q-menu .q-card,
+.q-popup-proxy .q-card {
+  border-radius: var(--app-radius-lg);
+  box-shadow: var(--app-shadow-2);
+}
+
+// Quasar already animates dialogs and menus; these rules smooth the smaller
+// everyday interactions that otherwise snap between states.
+.q-btn,
+.q-item,
+.q-card--clickable,
+.q-table tbody tr,
+.q-expansion-item__header {
+  transition:
+    background-color var(--app-motion-base) var(--app-ease),
+    box-shadow var(--app-motion-base) var(--app-ease),
+    color var(--app-motion-base) var(--app-ease),
+    transform var(--app-motion-base) var(--app-ease);
+}
+
+.q-btn:not(:disabled):not(.disabled):hover,
+.q-btn:not(:disabled):not(.disabled):focus-visible {
+  transform: translateY(-1px);
+}
+
+.q-btn:not(:disabled):not(.disabled):active {
+  transform: translateY(0);
+  transition-duration: var(--app-motion-fast);
+}
+
+.q-card--clickable:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--app-shadow-2);
+}
+
+.q-table tbody tr:hover,
+.q-item:hover {
+  background-color: rgba(127, 127, 127, 0.14);
+}
+
+:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--q-primary, currentColor);
+  outline-offset: 2px;
+}
+
+// Error messages: ease them into place instead of popping in.
+.q-banner.bg-negative {
+  border-radius: var(--app-radius-sm);
+  box-shadow: var(--app-shadow-1);
+  animation: app-error-in var(--app-motion-base) var(--app-ease) both;
+}
+
+.q-field--error .q-field__messages > div {
+  animation: app-error-in var(--app-motion-fast) var(--app-ease) both;
+}
+
+.q-field--error .q-field__control {
+  transition:
+    border-color var(--app-motion-base) var(--app-ease),
+    color var(--app-motion-base) var(--app-ease);
+}
+
+@keyframes app-error-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// Quasar already animates notifications; align them with the app's easing and
+// shorten the travel distance so negative toasts feel softer.
+[class*='q-notification--'][class*='-enter-active'],
+[class*='q-notification--'][class*='-leave-active'] {
+  transition-timing-function: var(--app-ease) !important;
+  transition-duration: var(--app-motion-base) !important;
+}
+
+[class*='q-notification--'][class*='-enter-from'],
+[class*='q-notification--'][class*='-leave-to'] {
+  opacity: 0;
+  transform: translateY(12px) scale(0.98);
+}
+
+// Route transitions. Applied by the <transition name="app-page"> wrappers in App.vue.
+.app-page-enter-active,
+.app-page-leave-active {
+  transition:
+    opacity var(--app-motion-base) var(--app-ease),
+    transform var(--app-motion-base) var(--app-ease);
+}
+
+.app-page-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.app-page-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

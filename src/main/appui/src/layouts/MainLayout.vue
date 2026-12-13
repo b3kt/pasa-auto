@@ -42,6 +42,18 @@
             </q-list>
           </q-menu>
         </q-btn>
+
+        <q-btn
+          flat
+          dense
+          round
+          class="q-ml-xs"
+          :icon="isDark ? 'light_mode' : 'dark_mode'"
+          :aria-label="isDark ? $t('common.themeToLight') : $t('common.themeToDark')"
+          @click="toggle"
+        >
+          <q-tooltip>{{ isDark ? $t('common.themeToLight') : $t('common.themeToDark') }}</q-tooltip>
+        </q-btn>
       </q-toolbar>
 
       <q-banner v-if="!authStore.online" dense class="bg-warning text-dark">
@@ -99,10 +111,12 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from 'stores/auth-store'
 import { applyLocale } from 'boot/i18n'
+import { useTheme } from 'boot/theme'
 
 const router = useRouter()
 const $q = useQuasar()
 const { t, locale } = useI18n({ useScope: 'global' })
+const { isDark, toggle } = useTheme()
 const authStore = useAuthStore()
 
 const drawer = ref(false)

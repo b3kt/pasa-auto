@@ -75,7 +75,14 @@ src/main/appui/          # Quasar/Vue.js customer portal (served at /app/)
 ```
 
 Both frontends are built by the staff app: `npm run build:all` in `src/main/webui` also builds
-`src/main/appui` and copies its bundle to `dist/spa/app`, which is what `./mvnw package` ships.
+`src/main/appui` and copies its bundle to `dist/pwa/app`, which is what `./mvnw package` ships.
+
+Both are PWA builds (`quasar build -m pwa`), so `dist/pwa` also contains `manifest.json`, `sw.js`
+and the Workbox runtime. The staff app's service worker precaches the app shell and hashed assets
+only: it never caches `/api/*`, and its navigation fallback refuses `/api/`, `/app/`, `/q/` and
+`/health/`. The customer portal keeps its own worker under `/app/`. In dev mode Quasar runs the SPA
+dev server (no service worker), so install/offline behaviour must be tested against a packaged
+build.
 
 In dev, `./mvnw quarkus:dev` runs `npm run dev:all` (`src/main/webui/scripts/dev-all.mjs`), which
 starts the staff dev server (5173) and the customer portal dev server (5174) together. The staff

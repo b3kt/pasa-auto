@@ -98,7 +98,7 @@
 
     <!-- Confirm dialog -->
     <q-dialog v-model="confirmDialog">
-      <q-card style="min-width: 320px">
+      <q-card style="width: min(320px, calc(100vw - 24px)); max-width: 100%">
         <q-card-section class="row items-center">
           <q-avatar icon="warning" color="negative" text-color="white" />
           <span class="q-ml-sm">{{ $t('pages.clearCache.confirmClearAllMessage') }}</span>
@@ -112,7 +112,7 @@
 
     <!-- Confirm dialog: caffeine cache -->
     <q-dialog v-model="confirmCaffeineDialog">
-      <q-card style="min-width: 320px">
+      <q-card style="width: min(320px, calc(100vw - 24px)); max-width: 100%">
         <q-card-section class="row items-center">
           <q-avatar icon="warning" color="negative" text-color="white" />
           <span class="q-ml-sm">{{ $t('pages.clearCache.confirmClearCaffeineMessage') }}</span>

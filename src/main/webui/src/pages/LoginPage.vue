@@ -1,6 +1,6 @@
 <template>
   <q-page class="flex flex-center">
-    <q-card class="login-card" style="min-width: 350px">
+    <q-card class="login-card" style="width: min(400px, calc(100vw - 32px)); max-width: 100%">
       <q-card-section>
         <div class="text-h6 text-center q-mb-lg">{{ $t('pages.login.title') }}</div>
          <q-form @submit="onSubmit" class="q-gutter-md">

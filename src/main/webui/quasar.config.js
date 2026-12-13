@@ -16,7 +16,16 @@ const compiledTemplatePlugin = () => ({
     if (!id.endsWith('.template?compiled')) return null
     const file = id.slice(0, id.indexOf('?'))
     this.addWatchFile(file)
-    return `export default (data, formatCurrency, formatNumber) => \`${readFileSync(file, 'utf8')}\``
+    return `const escapeHtml = (value) => {
+  if (value === null || value === undefined) return ''
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+export default (data, formatCurrency, formatNumber) => \`${readFileSync(file, 'utf8')}\``
   }
 })
 
@@ -29,11 +38,13 @@ export default defineConfig((ctx) => {
     // --> boot files are part of "main.js"
     // https://v2.quasar.dev/quasar-cli-vite/boot-files
     boot: [
+      'theme',
       'stores',
       'i18n',
       'axios',
       'auth',
-      'offline'
+      'offline',
+      'pwa'
     ],
 
     // https://v2.quasar.dev/quasar-cli-vite/quasar-config-file#css
@@ -148,7 +159,7 @@ export default defineConfig((ctx) => {
 
       // The customer portal (src/main/appui) runs on its own dev server (5174); proxy /app so the
       // whole dev flow is reachable through the single Quarkus origin (http://localhost:8080/app/),
-      // matching how the built bundle is served from dist/spa/app in production. Both dev servers
+      // matching how the built bundle is served from dist/pwa/app in production. Both dev servers
       // are started together by scripts/dev-all.mjs (see quarkus.quinoa.package-manager-command.dev).
       proxy: {
         '/app': {
@@ -230,49 +241,54 @@ export default defineConfig((ctx) => {
 
     // https://v2.quasar.dev/quasar-cli-vite/developing-pwa/configuring-pwa
     pwa: {
-      workboxMode: 'InjectManifest', // 'GenerateSW' or 'InjectManifest'
+      // GenerateSW keeps the service worker declarative. The staff app does not need a custom
+      // worker: it only precaches the app shell and never caches authenticated API responses.
+      workboxMode: 'GenerateSW',
       injectPwaMetaTags: true,
       swFilename: 'sw.js',
       manifestFilename: 'manifest.json',
       useCredentialsForManifestTag: false,
       extendGenerateSWOptions (cfg) {
-        cfg.cacheId = 'pasa-auto-v1'
+        cfg.cacheId = 'pasa-auto-v3'
         cfg.skipWaiting = true
         cfg.clientsClaim = true
+        cfg.cleanupOutdatedCaches = true
+
+        // A new build must not be able to answer API calls, management endpoints, the customer
+        // portal (it has its own service worker under /app/), or the PWA files themselves with the
+        // staff index.html.
+        cfg.navigateFallbackDenylist = [
+          /^\/(?:api|app|q|health)(?:\/|$)/,
+          /^\/swagger-ui(?:\/|$)/,
+          /^\/openapi(?:\/|$)/,
+          /^\/sw\.js$/,
+          /^\/manifest\.json$/,
+          /workbox-.*\.js$/
+        ]
+
+        // Do not cache /api/*: those responses are personal data behind a bearer token, and the app
+        // already keeps an explicit, opt-in IndexedDB read cache. Only immutable third-party assets
+        // are cached at runtime; the precache handles the app's own hashed bundles.
         cfg.runtimeCaching = [
           {
-            urlPattern: new RegExp('^https://.*\\.trycloudflare\\.com/.*'),
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'api-cache',
-              expiration: {
-                maxEntries: 100,
-                maxAgeSeconds: 60 * 60 * 24 // 24 hours
-              },
-              cacheKeyWillBeUsed: async ({request}) => {
-                return `${request.url}?timestamp=${Date.now()}`
-              }
-            }
-          },
-          {
-            urlPattern: new RegExp('^https://fonts\\.googleapis\\.com/.*'),
+            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/,
             handler: 'CacheFirst',
             options: {
               cacheName: 'google-fonts-cache',
               expiration: {
                 maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365 // 1 year
+                maxAgeSeconds: 60 * 60 * 24 * 365
               }
             }
           },
           {
-            urlPattern: new RegExp('^https://fonts\\.gstatic\\.com/.*'),
+            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/,
             handler: 'CacheFirst',
             options: {
               cacheName: 'google-fonts-static-cache',
               expiration: {
                 maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365 // 1 year
+                maxAgeSeconds: 60 * 60 * 24 * 365
               }
             }
           }

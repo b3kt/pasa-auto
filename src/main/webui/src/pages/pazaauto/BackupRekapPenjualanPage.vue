@@ -2,7 +2,12 @@
     <q-page padding>
 
 
-        <q-splitter v-model="splitterModel" :limits="formData.id !== null ? [70, 100] : [100,100]" style="height: calc(100vh - 100px)">
+        <ResponsiveFormPanel
+      v-model="showDialog"
+      v-model:splitter-model="splitterModel"
+      :limits="formData.id !== null ? [70, 100] : [100,100]"
+      splitter-style="height: calc(100vh - 100px)"
+    >
             <template v-slot:before>
                 <GenericTable :rows="rows" :columns="columns" :loading="loading" :pagination="pagination"
                     @update:pagination="pagination = $event" @request="onRequest" @search="onSearch"
@@ -151,7 +156,7 @@
                     </q-form>
                 </div>
             </template>
-        </q-splitter>
+        </ResponsiveFormPanel>
 
         <!-- Keep Delete and Print Dialogs as they are global or large -->
         <!-- Delete Confirmation Dialog -->
@@ -166,7 +171,7 @@
         <!-- Print Preview Dialog -->
         <GenericDialog v-model="showPrintDialog" :title="$t('pages.penjualanPage.printPreviewTitle')" min-width="800px" max-width="90vw">
             <div class="q-pa-sm" style="height: 70vh; width: 100%;">
-                <iframe :srcdoc="printPreviewContent"
+                <iframe :srcdoc="printPreviewContent" sandbox=""
                     style="width: 100%; height: 100%; border: 1px solid #ccc;"></iframe>
             </div>
             <template #actions>
@@ -178,6 +183,7 @@
 </template>
 
 <script setup>
+import ResponsiveFormPanel from 'components/ResponsiveFormPanel.vue'
 import { ref, onMounted, watch, nextTick, computed, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from 'boot/axios'
@@ -187,7 +193,7 @@ import GenericTable from 'components/GenericTable.vue'
 import GenericDialog from 'components/GenericDialog.vue'
 import SPKDetailsEditor from 'components/SPKDetailsEditor.vue'
 import SPKCustomerInfo from 'components/SPKCustomerInfo.vue'
-import fakturTemplate from 'assets/template/rekap-penjualan.template?raw'
+import renderRekapPenjualan from 'assets/template/rekap-penjualan.template?compiled'
 
 const $q = useQuasar()
 const { t } = useI18n()
@@ -226,6 +232,7 @@ const showDetail = ref(false)
 const rows = ref([])
 const showDeleteDialog = ref(false)
 const isEditMode = ref(false)
+const showDialog = ref(false)
 const itemToDelete = ref(null)
 const showPrintDialog = ref(false)
 const printPreviewContent = ref('')
@@ -438,6 +445,7 @@ const onSearch = (val) => {
 
 const openEditDialog = async (row) => {
     isEditMode.value = true
+    showDialog.value = true
     try {
         // Fetch full penjualan details
         const response = await api.get(`/api/pazaauto/rekap-penjualan/${row.noPenjualan}`)
@@ -474,6 +482,7 @@ const openEditDialog = async (row) => {
 
 const openCreateDialog = async () => {
     isEditMode.value = false
+    showDialog.value = true
     resetForm()
     await fetchUnprocessedSpk()
 }
@@ -575,6 +584,7 @@ const handleSave = async () => {
                 message: isEditMode.value ? t('pages.backupPenjualanPage.updatedNotify') : t('pages.backupPenjualanPage.createdNotify')
             })
             await fetchPenjualan()
+            showDialog.value = false
             if (!isEditMode.value) {
                 isEditMode.value = true
             }
@@ -636,6 +646,7 @@ const deletePenjualan = async () => {
                 message: t('pages.backupPenjualanPage.deletedNotify')
             })
             showDeleteDialog.value = false
+            showDialog.value = false
             itemToDelete.value = null
             await fetchPenjualan()
         }
@@ -687,13 +698,7 @@ const printPenjualan = async (row) => {
             const data = response.data.data
 
             // Render template
-            const renderedContent = renderTemplate(fakturTemplate, {
-                data,
-                formatCurrency,
-                formatNumber
-            })
-
-            printPreviewContent.value = renderedContent
+            printPreviewContent.value = renderRekapPenjualan(data, formatCurrency, formatNumber)
             showPrintDialog.value = true
         }
     } catch (error) {
@@ -803,13 +808,7 @@ const printTable = async () => {
       }
 
       // Render template
-      const renderedContent = renderTemplate(fakturTemplate, {
-        data,
-        formatCurrency,
-        formatNumber
-      })
-
-      printPreviewContent.value = renderedContent
+      printPreviewContent.value = renderRekapPenjualan(data, formatCurrency, formatNumber)
       showPrintDialog.value = true
     }
   } catch (error) {
@@ -819,32 +818,6 @@ const printTable = async () => {
       caption: error.response?.data?.message || error.message
     })
   }
-}
-
-// Template rendering helper
-const renderTemplate = (template, context) => {
-    const keys = Object.keys(context)
-    const values = Object.values(context)
-    try {
-        // Tambah data a function that destructures context and returns the evaluated template literal
-        // We wrap the template in backticks to make it a template literal
-        // Note: The template file itself should NOT contain backticks wrapping the whole content,
-        // but it should contain ${} expressions.
-        // However, if the template is just text with ${}, we can wrap it in backticks here.
-        // But wait, the imported string will be a regular string.
-        // We need to evaluate expressions inside it.
-
-        // Alternative: Use a simple replace for specific variables if it's not too complex,
-        // OR use the new Function approach if we trust the template source (which is local).
-
-        // The template file currently has ${data.xxx} syntax which is valid for template literals.
-        // So we can do: return new Function(...keys, `return \`${template}\`;`)(...values)
-
-        return new Function(...keys, `return \`${template}\`;`)(...values)
-    } catch (e) {
-        console.error('Template rendering error:', e)
-        return 'Error rendering template'
-    }
 }
 
 // Watchers

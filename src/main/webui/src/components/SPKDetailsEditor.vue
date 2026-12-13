@@ -149,7 +149,7 @@
 
   <!-- Master Data Update Confirmation Dialog -->
   <q-dialog v-model="showMasterUpdateDialog" persistent>
-    <q-card style="min-width: 350px">
+    <q-card style="width: min(350px, calc(100vw - 24px)); max-width: 100%">
       <q-card-section class="row items-center">
         <q-avatar icon="warning" color="warning" text-color="white" />
         <span class="q-ml-sm text-h6">{{ $t('components.spkDetailsEditor.masterUpdateTitle') }}</span>

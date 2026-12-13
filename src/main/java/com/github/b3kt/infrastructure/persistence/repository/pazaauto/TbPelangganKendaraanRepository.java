@@ -23,7 +23,6 @@ public class TbPelangganKendaraanRepository implements PanacheRepositoryBase<TbP
      * every legacy plate has an ownership row, so the junction alone is complete.
      * Columns: nopol, nama_pelanggan, alamat, merk, jenis, id_pelanggan, id_kendaraan.
      */
-    @SuppressWarnings("unchecked")
     public List<Object[]> findVehicleOptions() {
         String sql = """
                 SELECT k.nopol,
@@ -39,7 +38,7 @@ public class TbPelangganKendaraanRepository implements PanacheRepositoryBase<TbP
                 WHERE k.is_current = true AND k.deleted_at IS NULL
                 ORDER BY 1
                 """;
-        return em.createNativeQuery(sql).getResultList();
+        return em.createNativeQuery(sql, Object[].class).getResultList();
     }
 
     public Optional<TbPelangganKendaraanEntity> findCurrentByNopol(String nopol) {

@@ -1,6 +1,5 @@
 package com.github.b3kt.infrastructure.interceptor;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.b3kt.application.properties.PayloadLoggingProperties;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanBuilder;
@@ -25,6 +24,8 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -65,7 +66,7 @@ class LoggingInterceptorTest {
     PayloadLoggingProperties payloadLogging;
 
     @Spy
-    ObjectMapper objectMapper = new ObjectMapper();
+    ObjectMapper objectMapper = new JsonMapper();
 
     @InjectMocks
     LoggingInterceptor interceptor;

@@ -1,5 +1,5 @@
 <template>
-  <div class="q-pa-sm">
+  <div class="generic-table q-pa-sm">
 
     <div v-if="$slots.title" class="col-auto text-subtitle1 text-weight-medium">
       <slot name="title"></slot>
@@ -8,6 +8,7 @@
     <!-- Table -->
     <q-table class="my-sticky-header-table" :class="{ 'cursor-pointer-rows': !!onEdit }" flat bordered :rows="rows"
              :columns="filteredColumns" :row-key="rowKey" :loading="loading" v-model:pagination="internalPagination"
+             :grid="isMobile"
              @request="onRequest" @row-click="onRowClick" binary-state-sort :selected="selectedRows"
              @keydown="handleKeydown" tabindex="0" ref="tableRef"
              :rows-per-page-options="[5, 10, 25, 50]"
@@ -20,9 +21,9 @@
 
       <!-- Toolbar (title + search + filters) inside the table's top bar -->
       <template v-slot:top>
-        <div class="row items-center no-wrap full-width q-gutter-x-sm">
+        <div class="row items-center no-wrap full-width q-gutter-x-sm generic-table__toolbar">
           <div class="col" v-if="enableSearch">
-            <q-input dense outlined bg-color="white" v-model="internalSearch" input-class="search-field text-left"
+            <q-input dense outlined :bg-color="isDark ? undefined : 'white'" v-model="internalSearch" input-class="search-field text-left"
                      :placeholder="searchPlaceholder || $t('search')">
               <template v-slot:append>
                 <slot name="search-append"></slot>
@@ -64,14 +65,52 @@
         </q-tr>
       </template>
 
+      <!-- Responsive card layout on small screens -->
+      <template v-slot:item="props">
+        <div class="col-12 generic-table__card-item q-pb-sm">
+          <div
+            class="generic-table__card"
+            :class="{
+              'selected-row': isRowSelected(props.row),
+              'generic-table__card--clickable': !!onEdit
+            }"
+            @click="onRowClick($event, props.row, props.rowIndex)"
+            @keydown="handleRowKeydown($event, props.row, props.rowIndex)"
+            tabindex="0"
+          >
+            <div
+              v-for="col in props.cols.filter(c => c.name !== 'actions')"
+              :key="col.name"
+              class="generic-table__card-row"
+            >
+              <span class="generic-table__card-label">{{ col.label }}</span>
+              <div class="generic-table__card-value">
+                <slot :name="`body-cell-${col.name}`" v-bind="{ ...props, col, value: col.value }">
+                  {{ col.value }}
+                </slot>
+              </div>
+            </div>
+
+            <template v-for="actionCol in props.cols.filter(c => c.name === 'actions')" :key="actionCol.name">
+              <div v-if="onDelete || $slots['body-cell-actions']" class="generic-table__card-actions"><slot name="body-cell-actions" v-bind="{ ...props, col: actionCol, value: actionCol.value }"><q-btn v-if="onDelete" flat dense round icon="delete" color="negative" @click.stop="onDelete(props.row)"><q-tooltip>{{ $t('delete') }}</q-tooltip></q-btn></slot></div>
+            </template>
+          </div>
+        </div>
+      </template>
+
     </q-table>
   </div>
 </template>
 
 <script setup>
 import {ref, watch, computed, nextTick, onMounted, onBeforeUnmount, getCurrentInstance} from 'vue'
+import { useQuasar } from 'quasar'
+import { useTheme } from 'boot/theme'
 
 const instance = getCurrentInstance()
+const $q = useQuasar()
+const isMobile = computed(() => $q.screen.lt.sm)
+const { isDark } = useTheme()
 
 const props = defineProps({
   rows: {
@@ -180,9 +219,9 @@ const onRowClick = (evt, row, index) => {
   }
 }
 
-// Slots rendered by the toolbar above; everything else is forwarded to q-table
-const TOOLBAR_SLOTS = ['top', 'title', 'search-append', 'toolbar-filters']
-const passThroughSlots = computed(() => Object.keys(instance.slots).filter(slot => !TOOLBAR_SLOTS.includes(slot)))
+// Slots rendered by GenericTable itself; everything else is forwarded to q-table
+const RESERVED_SLOTS = ['top', 'title', 'search-append', 'toolbar-filters', 'body', 'item']
+const passThroughSlots = computed(() => Object.keys(instance.slots).filter(slot => !RESERVED_SLOTS.includes(slot)))
 
 const filteredColumns = computed(() => {
   if (!props.columns || !Array.isArray(props.columns)) {
@@ -221,7 +260,7 @@ const selectRow = async (index) => {
   await nextTick()
   const tableElement = tableRef.value?.$el
   if (tableElement) {
-    const rows = tableElement.querySelectorAll('tbody tr')
+    const rows = tableElement.querySelectorAll('tbody tr, .generic-table__card-item')
     if (rows[index]) {
       rows[index].scrollIntoView({behavior: 'auto', block: 'nearest'})
     }
@@ -267,7 +306,7 @@ const handleKeydown = (event) => {
 // Handle row-specific keyboard events
 const handleRowKeydown = (event, row) => {
   if (event.key === 'Enter' || event.key === ' ') {
-    if (event.target.tagName !== 'INPUT' && event.target.tagName !== 'TEXTAREA') {
+    if (!event.target.closest('button, a, input, textarea, select')) {
       event.preventDefault()
       if (props.onEdit) {
         props.onEdit(row)
@@ -362,13 +401,29 @@ defineExpose({
 </script>
 
 <style lang="sass">
+.generic-table
+  width: 100%
+  max-width: 100%
+  min-width: 0
+  box-sizing: border-box
+
 .my-sticky-header-table
+  width: 100%
+  max-width: 100%
+  min-width: 0
   height: 75vh
+
+  .q-table__top,
+  .q-table__middle,
+  .q-table__bottom,
+  .q-table__grid-content
+    max-width: 100%
+    min-width: 0
 
   .q-table__top,
   .q-table__bottom,
   thead tr:first-child th
-    background-color: #fafafa
+    background-color: var(--app-grid-chrome-bg, #fafafa)
 
   thead tr th
     position: sticky
@@ -383,16 +438,102 @@ defineExpose({
   tbody
     scroll-margin-top: 48px
 
+  &.q-table--grid
+    .q-table__top
+      border: 1px solid var(--app-border, rgba(127, 127, 127, 0.24))
+      border-radius: var(--app-radius-md, 14px)
+      margin-bottom: 8px
+
+    .q-table__grid-content
+      flex: 1 1 auto
+      min-height: 0
+      overflow-y: auto
+      align-content: flex-start
+
+      &:empty
+        display: none
+
+    .q-table__bottom
+      border-top: 1px solid var(--app-border, rgba(127, 127, 127, 0.24))
+      background-color: transparent
+      margin-top: 4px
+      flex-wrap: wrap
+      row-gap: 4px
+      justify-content: space-between
+
+      .q-table__separator
+        display: none
+
+.generic-table__card
+  background-color: var(--app-grid-surface-bg, #ffffff)
+  border: 1px solid var(--app-border, rgba(127, 127, 127, 0.24))
+  border-radius: var(--app-radius-md, 14px)
+  box-shadow: var(--app-shadow-1, none)
+  padding: 12px 14px
+  transition: background-color 0.2s ease
+
+  &--clickable
+    cursor: pointer
+
+.generic-table__card-row
+  display: flex
+  justify-content: space-between
+  align-items: flex-start
+  gap: 12px
+  padding: 4px 0
+
+  & + &
+    border-top: 1px solid rgba(127, 127, 127, 0.12)
+
+.generic-table__card-label
+  flex: 0 0 auto
+  max-width: 45%
+  font-size: 0.78rem
+  font-weight: 500
+  opacity: 0.7
+
+.generic-table__card-value
+  flex: 1 1 auto
+  min-width: 0
+  text-align: right
+  font-size: 0.875rem
+  word-break: break-word
+  overflow-wrap: anywhere
+
+.generic-table__card-actions
+  display: flex
+  justify-content: flex-end
+  align-items: center
+  flex-wrap: wrap
+  gap: 4px
+  margin-top: 8px
+  padding-top: 8px
+  border-top: 1px solid var(--app-border, rgba(127, 127, 127, 0.24))
+
+  &:empty
+    display: none
+
+.generic-table__card-value,
+.generic-table__card-actions
+  .q-td
+    display: inline-flex
+    align-items: center
+    justify-content: flex-end
+    gap: 4px
+    padding: 0 !important
+    border: 0 !important
+    height: auto !important
+
 .cursor-pointer-rows
   tbody tr
     cursor: pointer
 
 .selected-row
-  background-color: #e3f2fd !important
+  background-color: var(--app-grid-selected-bg, #e3f2fd) !important
   transition: background-color 0.2s ease
 
   &:hover
-    background-color: #bbdefb !important
+    background-color: var(--app-grid-selected-hover-bg, #bbdefb) !important
 
 .selected-indicator
   width: 32px

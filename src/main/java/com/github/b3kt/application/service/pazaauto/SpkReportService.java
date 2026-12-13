@@ -16,7 +16,6 @@ import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 
 import java.util.List;
@@ -126,13 +125,13 @@ public class SpkReportService {
         QueryFilterBuilder filterBuilder = rekapFilterBuilder(pageRequest);
         queryString += filterBuilder.getQueryString().replace("1=1", "");
 
-        Query query = entityManager.createQuery(queryString);
+        TypedQuery<Object[]> query = entityManager.createQuery(queryString, Object[].class);
         Object[] params = filterBuilder.getParams();
         for (int i = 0; i < params.length; i++) {
             query.setParameter(i + 1, params[i]);
         }
 
-        Object[] row = (Object[]) query.getSingleResult();
+        Object[] row = query.getSingleResult();
         RekapPenjualanSummaryDto summary = new RekapPenjualanSummaryDto();
         summary.setTotalSpk(((Number) row[0]).longValue());
         summary.setTotalPelanggan(((Number) row[1]).longValue());
@@ -161,7 +160,7 @@ public class SpkReportService {
 
         Object[] params = filterBuilder.getParams();
         TypedQuery<RekapPenjualanDto> query = entityManager.createQuery(baseQuery, RekapPenjualanDto.class);
-        Query countQ = entityManager.createQuery(countQuery);
+        TypedQuery<Long> countQ = entityManager.createQuery(countQuery, Long.class);
 
         for (int i = 0; i < params.length; i++) {
             query.setParameter(i + 1, params[i]);
@@ -181,7 +180,7 @@ public class SpkReportService {
             }
         }
 
-        long totalCount = (Long) countQ.getSingleResult();
+        long totalCount = countQ.getSingleResult();
         int firstResult = (pageRequest.getPage() - 1) * pageRequest.getRowsPerPage();
         query.setFirstResult(firstResult);
         query.setMaxResults(pageRequest.getRowsPerPage());
@@ -196,9 +195,9 @@ public class SpkReportService {
                 " LEFT JOIN com.github.b3kt.infrastructure.persistence.entity.pazaauto.TbPenjualanEntity p " +
                 "   ON s.noSpk = p.noSpk " +
                 " WHERE s.id = ?1 ";
-        Query query = entityManager.createQuery(queryString)
-                .setParameter(1, id);
-        RekapPenjualanDto entity = (RekapPenjualanDto) query.getSingleResult();
+        RekapPenjualanDto entity = entityManager.createQuery(queryString, RekapPenjualanDto.class)
+                .setParameter(1, id)
+                .getSingleResult();
         if (entity != null) {
             List<com.github.b3kt.infrastructure.persistence.entity.pazaauto.TbSpkDetailEntity> details = detailRepository
                     .find("id.noSpk", entity.getNoSpk()).list();

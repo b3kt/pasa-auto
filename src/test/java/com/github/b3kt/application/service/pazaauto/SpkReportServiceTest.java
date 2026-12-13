@@ -13,7 +13,6 @@ import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import io.quarkus.panache.common.Page;
 import io.quarkus.panache.common.Sort;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -60,7 +59,10 @@ class SpkReportServiceTest {
     private TypedQuery<RekapPenjualanDto> typedQuery;
 
     @Mock
-    private Query jpaQuery;
+    private TypedQuery<Long> countQuery;
+
+    @Mock
+    private TypedQuery<Object[]> objectArrayQuery;
 
     private SpkReportService spkReportService;
 
@@ -192,8 +194,8 @@ class SpkReportServiceTest {
             PageRequest pageRequest = new PageRequest(1, 10);
 
             when(entityManager.createQuery(anyString(), eq(RekapPenjualanDto.class))).thenReturn(typedQuery);
-            when(entityManager.createQuery(anyString())).thenReturn(jpaQuery);
-            when(jpaQuery.getSingleResult()).thenReturn(1L);
+            when(entityManager.createQuery(anyString(), eq(Long.class))).thenReturn(countQuery);
+            when(countQuery.getSingleResult()).thenReturn(1L);
             when(typedQuery.getResultList()).thenReturn(List.of(new RekapPenjualanDto()));
 
             PageResponse<RekapPenjualanDto> result = spkReportService.findPaginatedWithPenjualan(pageRequest);
@@ -211,8 +213,8 @@ class SpkReportServiceTest {
             pageRequest.setSearch("SPK");
 
             when(entityManager.createQuery(anyString(), eq(RekapPenjualanDto.class))).thenReturn(typedQuery);
-            when(entityManager.createQuery(anyString())).thenReturn(jpaQuery);
-            when(jpaQuery.getSingleResult()).thenReturn(0L);
+            when(entityManager.createQuery(anyString(), eq(Long.class))).thenReturn(countQuery);
+            when(countQuery.getSingleResult()).thenReturn(0L);
             when(typedQuery.getResultList()).thenReturn(Collections.emptyList());
 
             PageResponse<RekapPenjualanDto> result = spkReportService.findPaginatedWithPenjualan(pageRequest);
@@ -229,8 +231,8 @@ class SpkReportServiceTest {
             pageRequest.setDescending(true);
 
             when(entityManager.createQuery(contains("order by p.grandTotal desc"), eq(RekapPenjualanDto.class))).thenReturn(typedQuery);
-            when(entityManager.createQuery(contains("COUNT"))).thenReturn(jpaQuery);
-            when(jpaQuery.getSingleResult()).thenReturn(0L);
+            when(entityManager.createQuery(contains("COUNT"), eq(Long.class))).thenReturn(countQuery);
+            when(countQuery.getSingleResult()).thenReturn(0L);
             when(typedQuery.getResultList()).thenReturn(List.of());
 
             PageResponse<RekapPenjualanDto> result = spkReportService.findPaginatedWithPenjualan(pageRequest);
@@ -246,8 +248,8 @@ class SpkReportServiceTest {
             pageRequest.setDescending(false);
 
             when(entityManager.createQuery(contains("order by s.noSpk asc"), eq(RekapPenjualanDto.class))).thenReturn(typedQuery);
-            when(entityManager.createQuery(contains("COUNT"))).thenReturn(jpaQuery);
-            when(jpaQuery.getSingleResult()).thenReturn(0L);
+            when(entityManager.createQuery(contains("COUNT"), eq(Long.class))).thenReturn(countQuery);
+            when(countQuery.getSingleResult()).thenReturn(0L);
             when(typedQuery.getResultList()).thenReturn(List.of());
 
             PageResponse<RekapPenjualanDto> result = spkReportService.findPaginatedWithPenjualan(pageRequest);
@@ -262,8 +264,8 @@ class SpkReportServiceTest {
             pageRequest.setStatusFilter("PROSES,SELESAI");
 
             when(entityManager.createQuery(anyString(), eq(RekapPenjualanDto.class))).thenReturn(typedQuery);
-            when(entityManager.createQuery(anyString())).thenReturn(jpaQuery);
-            when(jpaQuery.getSingleResult()).thenReturn(5L);
+            when(entityManager.createQuery(anyString(), eq(Long.class))).thenReturn(countQuery);
+            when(countQuery.getSingleResult()).thenReturn(5L);
             when(typedQuery.getResultList()).thenReturn(List.of(new RekapPenjualanDto()));
 
             PageResponse<RekapPenjualanDto> result = spkReportService.findPaginatedWithPenjualan(pageRequest);
@@ -280,8 +282,8 @@ class SpkReportServiceTest {
             pageRequest.setEndDate("2024-12-31");
 
             when(entityManager.createQuery(anyString(), eq(RekapPenjualanDto.class))).thenReturn(typedQuery);
-            when(entityManager.createQuery(anyString())).thenReturn(jpaQuery);
-            when(jpaQuery.getSingleResult()).thenReturn(2L);
+            when(entityManager.createQuery(anyString(), eq(Long.class))).thenReturn(countQuery);
+            when(countQuery.getSingleResult()).thenReturn(2L);
             when(typedQuery.getResultList()).thenReturn(List.of(new RekapPenjualanDto()));
 
             PageResponse<RekapPenjualanDto> result = spkReportService.findPaginatedWithPenjualan(pageRequest);
@@ -297,8 +299,8 @@ class SpkReportServiceTest {
             pageRequest.setDescending(false);
 
             when(entityManager.createQuery(contains("order by s.statusSpk asc"), eq(RekapPenjualanDto.class))).thenReturn(typedQuery);
-            when(entityManager.createQuery(contains("COUNT"))).thenReturn(jpaQuery);
-            when(jpaQuery.getSingleResult()).thenReturn(0L);
+            when(entityManager.createQuery(contains("COUNT"), eq(Long.class))).thenReturn(countQuery);
+            when(countQuery.getSingleResult()).thenReturn(0L);
             when(typedQuery.getResultList()).thenReturn(List.of());
 
             PageResponse<RekapPenjualanDto> result = spkReportService.findPaginatedWithPenjualan(pageRequest);
@@ -317,9 +319,9 @@ class SpkReportServiceTest {
             RekapPenjualanDto dto = new RekapPenjualanDto();
             dto.setNoSpk("SPK001");
 
-            when(entityManager.createQuery(anyString())).thenReturn(jpaQuery);
-            when(jpaQuery.setParameter(eq(1), eq(1L))).thenReturn(jpaQuery);
-            when(jpaQuery.getSingleResult()).thenReturn(dto);
+            when(entityManager.createQuery(anyString(), eq(RekapPenjualanDto.class))).thenReturn(typedQuery);
+            when(typedQuery.setParameter(eq(1), eq(1L))).thenReturn(typedQuery);
+            when(typedQuery.getSingleResult()).thenReturn(dto);
 
             TbSpkDetailEntity detail = new TbSpkDetailEntity();
             detail.setId(new TbSpkDetailId("SPK001", "Jasa A"));
@@ -337,9 +339,9 @@ class SpkReportServiceTest {
         @Test
         @DisplayName("Should return null when not found")
         void testFindByIdWithPenjualan_notFound() {
-            when(entityManager.createQuery(anyString())).thenReturn(jpaQuery);
-            when(jpaQuery.setParameter(eq(1), eq(999L))).thenReturn(jpaQuery);
-            when(jpaQuery.getSingleResult()).thenReturn(null);
+            when(entityManager.createQuery(anyString(), eq(RekapPenjualanDto.class))).thenReturn(typedQuery);
+            when(typedQuery.setParameter(eq(1), eq(999L))).thenReturn(typedQuery);
+            when(typedQuery.getSingleResult()).thenReturn(null);
 
             RekapPenjualanDto result = spkReportService.findByIdWithPenjualan(999L);
 
@@ -423,8 +425,8 @@ class SpkReportServiceTest {
         }
 
         private void stubSummaryRow(Object[] row) {
-            when(entityManager.createQuery(anyString())).thenReturn(jpaQuery);
-            when(jpaQuery.getSingleResult()).thenReturn(row);
+            when(entityManager.createQuery(anyString(), eq(Object[].class))).thenReturn(objectArrayQuery);
+            when(objectArrayQuery.getSingleResult()).thenReturn(row);
         }
 
         @Test
@@ -499,7 +501,7 @@ class SpkReportServiceTest {
             spkReportService.summarizeWithPenjualan(pageRequest);
 
             ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(entityManager).createQuery(captor.capture());
+            verify(entityManager).createQuery(captor.capture(), eq(Object[].class));
             String jpql = captor.getValue();
 
             assertTrue(jpql.contains("s.noSpk"), jpql);
@@ -520,7 +522,7 @@ class SpkReportServiceTest {
 
             spkReportService.summarizeWithPenjualan(pageRequest);
 
-            verify(jpaQuery, atLeastOnce()).setParameter(eq(1), any());
+            verify(objectArrayQuery, atLeastOnce()).setParameter(eq(1), any());
         }
 
         @Test
@@ -529,7 +531,7 @@ class SpkReportServiceTest {
             stubSummaryRow(row(0L, 0L, 0L, null, null, 0L));
 
             assertNotNull(spkReportService.summarizeWithPenjualan(new PageRequest(1, 10)));
-            verify(jpaQuery, never()).setParameter(anyInt(), any());
+            verify(objectArrayQuery, never()).setParameter(anyInt(), any());
         }
     }
 
@@ -548,8 +550,8 @@ class SpkReportServiceTest {
             pageRequest.setDescending(descending);
 
             when(entityManager.createQuery(anyString(), eq(RekapPenjualanDto.class))).thenReturn(typedQuery);
-            when(entityManager.createQuery(anyString())).thenReturn(jpaQuery);
-            when(jpaQuery.getSingleResult()).thenReturn(0L);
+            when(entityManager.createQuery(anyString(), eq(Long.class))).thenReturn(countQuery);
+            when(countQuery.getSingleResult()).thenReturn(0L);
             when(typedQuery.getResultList()).thenReturn(List.of());
 
             spkReportService.findPaginatedWithPenjualan(pageRequest);
@@ -583,8 +585,8 @@ class SpkReportServiceTest {
             pageRequest.setSortBy("grandTotal");
 
             when(entityManager.createQuery(anyString(), eq(RekapPenjualanDto.class))).thenReturn(typedQuery);
-            when(entityManager.createQuery(anyString())).thenReturn(jpaQuery);
-            when(jpaQuery.getSingleResult()).thenReturn(0L);
+            when(entityManager.createQuery(anyString(), eq(Long.class))).thenReturn(countQuery);
+            when(countQuery.getSingleResult()).thenReturn(0L);
             when(typedQuery.getResultList()).thenReturn(List.of());
 
             spkReportService.findPaginatedWithPenjualan(pageRequest);
@@ -601,8 +603,8 @@ class SpkReportServiceTest {
             pageRequest.setSortBy("");
 
             when(entityManager.createQuery(anyString(), eq(RekapPenjualanDto.class))).thenReturn(typedQuery);
-            when(entityManager.createQuery(anyString())).thenReturn(jpaQuery);
-            when(jpaQuery.getSingleResult()).thenReturn(0L);
+            when(entityManager.createQuery(anyString(), eq(Long.class))).thenReturn(countQuery);
+            when(countQuery.getSingleResult()).thenReturn(0L);
             when(typedQuery.getResultList()).thenReturn(List.of());
 
             spkReportService.findPaginatedWithPenjualan(pageRequest);

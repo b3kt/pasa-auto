@@ -6,6 +6,8 @@ export default {
 
   common: {
     menu: 'Menu',
+    themeToLight: 'Aktifkan mode terang',
+    themeToDark: 'Aktifkan mode gelap',
     linkNow: 'Tautkan sekarang',
     cancel: 'Batal',
     close: 'Tutup',

@@ -58,6 +58,8 @@
         <div class="tab-pane" id="config-tab">
           <div class="card config-card">
             <h2 class="card-title">Backend Configuration</h2>
+
+            <div id="configError" class="config-error" role="alert" hidden></div>
             
             <!-- Executable Selection -->
             <div class="setting-row">
@@ -87,7 +89,7 @@
               <label class="setting-label">Environment Variables:</label>
               <div class="envvars-container">
                 <div class="envvars-legend">
-                  <small>* = default from .env file</small>
+                  <small>Values from .env load automatically. Add an entry here only to override one; * marks an override.</small>
                 </div>
                 <div id="envvarsList" class="envvars-list"></div>
                 <div class="envvar-input-row">

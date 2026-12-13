@@ -12,12 +12,12 @@
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                 │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────────────┐  │
-│  │  Web Browser  │  │   Electron   │  │  Quarkus Native +    │  │
-│  │  (Quasar SPA) │  │   Desktop    │  │  Embedded Quasar UI  │  │
+│  │  Web Browser  │  │  Installed   │  │  Quarkus Native +    │  │
+│  │  (Quasar PWA) │  │  PWA Window  │  │  Embedded Quasar UI  │  │
 │  │              │  │              │  │                      │  │
-│  │  Vue 3 +     │  │  Electron 28 │  │  Quarkus Native      │  │
-│  │  Quasar 2.x  │  │  + Quasar UI │  │  Binary              │  │
-│  │  Pinia       │  │              │  │                      │  │
+│  │  Vue 3 +     │  │  Same PWA +  │  │  Quarkus Native      │  │
+│  │  Quasar 2.x  │  │  service     │  │  Binary              │  │
+│  │  Pinia       │  │  worker      │  │                      │  │
 │  │  Axios       │  │              │  │                      │  │
 │  └──────┬───────┘  └──────┬───────┘  └──────────┬───────────┘  │
 │         │                 │                      │              │
@@ -29,7 +29,7 @@
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                 │
 │  ┌─────────────────────────────────────────────────────────┐   │
-│  │           Quarkus 3.34.0 (Java 25)                      │   │
+│  │           Quarkus 4.0.1 (Java 25)                       │   │
 │  │                                                         │   │
 │  │  ┌───────────────────────────────────────────────────┐  │   │
 │  │  │  Presentation Layer                               │  │   │

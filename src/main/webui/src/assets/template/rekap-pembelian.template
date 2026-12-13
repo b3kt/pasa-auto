@@ -1,7 +1,7 @@
 <html>
 
 <head>
-    <title>Print Penjualan ${data.noPenjualan}</title>
+    <title>Print Penjualan ${escapeHtml(data.noPenjualan)}</title>
     <style>
         @page {
             size: letter;
@@ -188,17 +188,17 @@
                 <div class="info-row">
                     <div class="label">TANGGAL</div>
                     <div class="separator">:</div>
-                    <div class="value">${data.tanggal}</div>
+                    <div class="value">${escapeHtml(data.tanggal)}</div>
                 </div>
                 <div class="info-row">
                     <div class="label">PERIODE</div>
                     <div class="separator">:</div>
-                    <div class="value">${data.filters.dateRange || '-'}</div>
+                    <div class="value">${escapeHtml(data.filters?.dateRange || '-')}</div>
                 </div>
                 <div class="info-row">
                     <div class="label">SEARCH</div>
                     <div class="separator">:</div>
-                    <div class="value">${data.filters.search || '-'}</div>
+                    <div class="value">${escapeHtml(data.filters?.search || '-')}</div>
                 </div>
             </div>
             <div class="info-right">
@@ -206,17 +206,17 @@
                 <div class="info-row">
                     <div class="label">JENIS</div>
                     <div class="separator">:</div>
-                    <div class="value">${data.filters.jenisPembelian || '-'}</div>
+                    <div class="value">${escapeHtml(data.filters?.jenisPembelian || '-')}</div>
                 </div>
                 <div class="info-row">
                     <div class="label">KATEGORI</div>
                     <div class="separator">:</div>
-                    <div class="value">${data.filters.kategoriOperasional || '-'}</div>
+                    <div class="value">${escapeHtml(data.filters?.kategoriOperasional || '-')}</div>
                 </div>
                 <div class="info-row">
                     <div class="label">STATUS</div>
                     <div class="separator">:</div>
-                    <div class="value">${data.filters.status || '-'}</div>
+                    <div class="value">${escapeHtml(data.filters?.status || '-')}</div>
                 </div>
             </div>
         </div>
@@ -240,17 +240,17 @@
                     let html = '';
                     let rowNo = 1;
                     
-                    data.items.forEach(item => {
+                    (data.items || []).forEach(item => {
                         html += '<tr>';
                         html += '<td>' + rowNo++ + '</td>';
-                        html += '<td class="uppercase">' + item.nama + '</td>';
-                        html += '<td>' + (item.tanggal || '-') + '</td>';
-                        html += '<td class="uppercase">' + item.type + '</td>';
-                        html += '<td class="uppercase">' + (item.kategori || '-') + '</td>';
-                        html += '<td class="uppercase">' + (item.supplier || '-') + '</td>';
-                        html += '<td class="text-center">' + (item.status || '-') + '</td>';
-                        html += '<td class="text-center">' + (item.metode || '-') + '</td>';
-                        html += '<td class="text-right">' + formatCurrency(item.harga) + '</td>';
+                        html += '<td class="uppercase">' + escapeHtml(item.nama) + '</td>';
+                        html += '<td>' + escapeHtml(item.tanggal || '-') + '</td>';
+                        html += '<td class="uppercase">' + escapeHtml(item.type) + '</td>';
+                        html += '<td class="uppercase">' + escapeHtml(item.kategori || '-') + '</td>';
+                        html += '<td class="uppercase">' + escapeHtml(item.supplier || '-') + '</td>';
+                        html += '<td class="text-center">' + escapeHtml(item.status || '-') + '</td>';
+                        html += '<td class="text-center">' + escapeHtml(item.metode || '-') + '</td>';
+                        html += '<td class="text-right">' + escapeHtml(formatCurrency(item.harga)) + '</td>';
                         html += '</tr>';
                     });
                     
@@ -267,7 +267,7 @@
             <div class="footer-right">
                 <div class="total-row grand-total">
                     <div>Grand Total:</div>
-                    <div>${formatCurrency(data.grandTotal)}</div>
+                    <div>${escapeHtml(formatCurrency(data.grandTotal))}</div>
                 </div>
             </div>
         </div>

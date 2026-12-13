@@ -40,7 +40,7 @@ public class InMemoryUserRepository implements UserRepository {
             User demoUser = new User(
                     "admin",
                     "admin@example.com",
-                    io.quarkus.elytron.security.common.BcryptUtil.bcryptHash("admin123"),
+                    io.quarkus.elytron.security.common.BcryptUtil.bcryptHash("admin123".toCharArray()),
                     roles.stream().map(this::toRoleEntity).collect(Collectors.toSet()));
             demoUser.setMustChangePassword(true);
             users.put("admin", demoUser);

@@ -2,12 +2,14 @@
 
 ## Overview
 
-Pasa Auto is a standalone application (no Kubernetes). It runs as a plain Quarkus process serving plain HTTP.
+Pasa Auto is a standalone application (no Kubernetes). It runs as a Quarkus process serving the
+Quasar frontend through Quinoa.
 
 | Mode | Description |
 |------|-------------|
-| **Web App** | Quarkus serves Quasar SPA via Quinoa |
-| **Electron Desktop** | Quarkus native binary wrapped in Electron |
+| **Web App** | Quarkus serves the Quasar PWA via Quinoa |
+| **Desktop** | The same web app installed as a PWA (Chrome/Edge "Install app") |
+| **Electron Desktop** (deprecated) | Legacy wrapper around the native binary; kept for existing installs only |
 
 ---
 
@@ -46,7 +48,10 @@ cp .env.example .env
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `HTTP_PORT` | 8080 | HTTP port |
-| `HTTPS_PORT` | 443 | HTTPS port |
+| `HTTPS_PORT` | 8443 | HTTPS port (used with `QUARKUS_PROFILE=tls`) |
+| `HTTP_HOST` | 127.0.0.1 | Bind address. Set `0.0.0.0` for containers or direct external TLS; see [SSL/TLS](#ssltls) |
+| `QUARKUS_PROFILE` | (unset) | Set to `tls` as a real environment variable or `-Dquarkus.profile=tls` to enable the built-in TLS listener; see [SSL/TLS](#ssltls) |
+| `ALLOW_PLAINTEXT_HTTP` | false | Explicitly allow cleartext HTTP on a non-loopback address; see [SSL/TLS](#ssltls) |
 | `JWT_EXPIRATION_MINUTES` | 30 | Access token lifetime |
 | `JWT_REFRESH_EXPIRATION_DAYS` | 7 | Refresh token lifetime (sliding) |
 | `PROXY_ADDRESS_FORWARDING` | false | Trust `X-Forwarded-*` headers; enable only behind a reverse proxy |
@@ -114,6 +119,9 @@ services:
     env_file: .env
     environment:
       - DB_URL=jdbc:postgresql://postgres:5432/pasa_auto
+      # This example publishes plaintext 8080 for simplicity. In production terminate TLS at a
+      # reverse proxy, set PROXY_ADDRESS_FORWARDING=true, and remove ALLOW_PLAINTEXT_HTTP.
+      - ALLOW_PLAINTEXT_HTTP=true
     volumes:
       - ./keys:/app/keys:ro
       - ./logs:/var/log/pasa-auto
@@ -221,15 +229,25 @@ sudo systemctl status pasa-auto
 
 ---
 
-### Option 3: Electron Desktop
+### Option 3: Desktop (PWA)
 
-Built automatically via CI/CD on `release` branch:
+The desktop client is the deployed web app installed as a Progressive Web App. There is no separate
+installer: the server is still the only component to deploy, and the browser keeps the app shell
+and hashed assets cached for offline launch.
 
-1. Quarkus native binary built for Windows
-2. Binary bundled into Electron app
-3. Windows installer generated
+1. Deploy the app over HTTPS. PWA installation requires a secure context; the only exception is
+   `http://localhost`. See [SSL/TLS](#ssltls).
+2. Open the staff app in Chrome or Edge and choose **Install app** in the address bar, or use
+   **Install app** in the user menu (shown once the browser offers the install prompt).
+3. The app opens in its own window. Updates arrive on the next launch/reload; the service worker
+   never caches `/api/*` responses.
 
-See `.github/workflows/quarkus-native-build.yml` for details.
+The customer portal at `/app/` is installable separately and keeps its own storage.
+
+> **Electron is deprecated.** Existing Electron installs can stay until they are replaced, but new
+> deployment should use the PWA. The Electron wrapper remains hardened while it ships (validated
+> configuration, encrypted overrides, sandboxed windows) and its release build is still produced by
+> `.github/workflows/quarkus-native-build.yml`.
 
 ---
 
@@ -309,29 +327,74 @@ CUSTOMER_PORTAL_URL=https://pasa.example.com/app/
 
 ## Reverse Proxy
 
-By default the app terminates TLS itself and uses the TCP peer address as the client IP (this is what the
-attendance clock-in IP allowlist checks). If you put nginx/Caddy/a load balancer in front:
+The app binds to `127.0.0.1` by default, so a same-host proxy can reach it without exposing a plaintext
+port. It uses the TCP peer address as the client IP (this is what the attendance clock-in IP allowlist
+checks). If you put nginx/Caddy/a load balancer in front:
 
 ```bash
+HTTP_HOST=127.0.0.1
 PROXY_ADDRESS_FORWARDING=true
 TRUSTED_PROXIES=10.0.0.5   # the proxy's address as seen by the app
 ```
 
 The proxy must overwrite (not append to) `X-Forwarded-For`. Without `PROXY_ADDRESS_FORWARDING`, every
-request appears to come from the proxy, so the IP allowlist would need the proxy's address.
+request appears to come from the proxy, so the IP allowlist would need the proxy's address. Enabling it
+also tells `TransportSecurityValidator` that TLS is terminated upstream.
 
 ## SSL/TLS
 
-### Let's Encrypt
+The app refuses a production start on a non-loopback address unless one of these is true:
+
+1. Built-in TLS is enabled (`QUARKUS_PROFILE=tls` plus certificate/key paths).
+2. A trusted reverse proxy terminates TLS (`PROXY_ADDRESS_FORWARDING=true`).
+3. The listener is bound to loopback (`HTTP_HOST=127.0.0.1`).
+4. `ALLOW_PLAINTEXT_HTTP=true` is set explicitly.
+
+The failure is intentional: without it, bearer tokens and refresh cookies can travel in clear text with
+only a log warning. The `Strict-Transport-Security` header is sent on every response, but browsers
+ignore it over plain HTTP.
+
+### Built-in TLS (Let's Encrypt)
 
 ```bash
 sudo apt install certbot
 sudo certbot certonly --standalone -d your-domain.com
+```
 
-# Update .env
+Set the certificate paths in `.env`:
+
+```bash
 CERT_FILE_PATH=/etc/letsencrypt/live/your-domain.com/fullchain.pem
 KEY_FILE_PATH=/etc/letsencrypt/live/your-domain.com/privkey.pem
+HTTP_HOST=0.0.0.0
 ```
+
+Enable the profile as a real environment variable or system property. Do not rely on `.env` for
+profile selection: the profile is chosen before configuration sources such as `.env` are applied.
+
+```bash
+# systemd
+Environment=QUARKUS_PROFILE=tls
+
+# or in a shell
+export QUARKUS_PROFILE=tls
+/opt/pasa-auto/pasa-auto
+```
+
+With the `tls` profile, `quarkus.http.insecure-requests` defaults to `redirect`, so a request to the
+plain HTTP port is redirected to HTTPS instead of being served.
+
+## Secrets
+
+`.env` holds live credentials (database password, SMTP password, Grafana/Uptrace tokens). Treat it as a
+secret file:
+
+- `chmod 600 .env` and keep it outside backups that are world-readable.
+- Prefer injecting these values from a secret manager at deploy time rather than shipping a file.
+- Rotate any token that has been copied into a chat, ticket, or log. The application never logs
+  `OTEL_EXPORTER_OTLP_HEADERS`, and the desktop manager no longer copies `.env` values into
+  `config.json`; user-entered environment overrides are encrypted with the OS keychain when available
+  and the config file is written `0600`.
 
 ---
 
@@ -424,7 +487,7 @@ What gets sent:
 Signals, exporter, sampler type and JDBC tracing are fixed at **build** time in
 `application.properties`, so every build, the CI native binaries included, contains the exporter.
 Whether anything is sent is decided at **runtime**. Telemetry is **off** unless `OTEL_SDK_DISABLED=false`
-is set, so dev, tests and Electron desktop installs send nothing by default. No token is part of the build.
+is set, so dev, tests and legacy Electron desktop installs send nothing by default. No token is part of the build.
 
 #### Setup
 
@@ -470,8 +533,8 @@ is set, so dev, tests and Electron desktop installs send nothing by default. No 
 | `OTEL_TRACES_SAMPLER_ARG` | `1.0` | Fraction of new traces kept (e.g. `0.25`); traces continued from a caller follow its decision |
 | `APP_VERSION` | project version | `service.version` resource attribute |
 
-**Electron desktop:** telemetry stays off. To turn it on for one install, add the variables above in
-the Electron configuration manager (environment variables). Never ship the token in the installer
+**Legacy Electron desktop:** telemetry stays off. To turn it on for one install, add the variables
+above in the Electron configuration manager (environment variables). Never ship the token in the installer
 or in a packaged `.env`: anyone with the installer could extract it and write data into your stack.
 
 **CI smoke test:** the `native-linux` job in `.github/workflows/quarkus-native-build.yml` starts the

@@ -1,7 +1,11 @@
 <template>
   <q-page padding>
-    <q-splitter v-model="splitterModel" :limits="$q.screen.xs ? [100, 100] : [50, 100]"
-                style="height: calc(100vh - 100px)">
+    <ResponsiveFormPanel
+      v-model="showDialog"
+      v-model:splitter-model="splitterModel"
+      :limits="$q.screen.xs ? [100, 100] : [50, 100]"
+      splitter-style="height: calc(100vh - 100px)"
+    >
       <template v-slot:before>
         <RekapPenjualanStats :stats="summaryStats" :loading="loadingSummary" class="q-px-sm q-pt-sm"/>
         <GenericTable :rows="rows" :columns="columns" :loading="loading" :pagination="pagination"
@@ -87,8 +91,8 @@
           </div>
           <q-form @submit="handleSave" id="karyawan-form" class="q-gutter-md">
             <q-card flat bordered>
-              <q-card-section class="row" horizontal>
-                <q-card-section class="col-6 q-col-gutter-md">
+              <q-card-section class="row" :horizontal="$q.screen.gt.md">
+                <q-card-section class="col-12 col-lg-6 q-col-gutter-md">
                   <div>
                     <span class="text-caption text-bold">{{ $t('pages.rekapPenjualanPage.spkInfoLabel') }}</span>
                   </div>
@@ -227,12 +231,12 @@
           </q-form>
         </div>
       </template>
-    </q-splitter>
+    </ResponsiveFormPanel>
 
     <!-- Print Preview Dialog -->
     <GenericDialog v-model="showPrintDialog" :title="$t('pages.rekapPenjualanPage.printTitle')" min-width="800px" max-width="90vw">
       <div class="q-pa-sm" style="height: 70vh; width: 100%;">
-        <iframe :srcdoc="printPreviewContent" style="width: 100%; height: 100%; border: 1px solid #ccc;"></iframe>
+        <iframe :srcdoc="printPreviewContent" sandbox="" style="width: 100%; height: 100%; border: 1px solid #ccc;"></iframe>
       </div>
       <template #actions>
         <q-btn flat :label="$t('close')" color="primary" @click="showPrintDialog = false"/>
@@ -278,6 +282,7 @@
 </template>
 
 <script setup>
+import ResponsiveFormPanel from 'components/ResponsiveFormPanel.vue'
 import {ref, onMounted, watch, computed, nextTick, onBeforeUnmount} from 'vue'
 import {api} from 'boot/axios'
 import {useQuasar, date} from 'quasar'

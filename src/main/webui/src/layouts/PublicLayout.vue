@@ -7,6 +7,17 @@
         </q-toolbar-title>
         <q-space />
         <div class="q-gutter-sm row items-center no-wrap">
+          <q-btn
+            flat
+            dense
+            round
+            :icon="isDark ? 'light_mode' : 'dark_mode'"
+            :aria-label="isDark ? t('themeToLight') : t('themeToDark')"
+            @click="toggle"
+          >
+            <q-tooltip>{{ isDark ? t('themeToLight') : t('themeToDark') }}</q-tooltip>
+          </q-btn>
+
           <span v-if="appVersion" class="text-caption q-mr-sm">v{{ appVersion }}</span>
           <span v-else class="text-caption q-mr-sm">v{{ $q.version }}</span>
           <q-btn v-if="authStore.isLoggedIn" flat dense icon="logout" :label="$t('logout')" @click="handleLogout" />
@@ -27,10 +38,12 @@ import { useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from 'stores/auth-store'
 import { api } from 'boot/axios'
+import { useTheme } from 'boot/theme'
 
 const router = useRouter()
 const $q = useQuasar()
 const { t } = useI18n()
+const { isDark, toggle } = useTheme()
 const authStore = useAuthStore()
 const appVersion = ref('')
 

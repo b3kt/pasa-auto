@@ -1,5 +1,6 @@
 package com.github.b3kt.infrastructure.persistence.entity.pazaauto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -76,6 +77,9 @@ public class TbPembelianEntity extends BaseEntity {
 
     private transient List<TbPembelianDetailEntity> details;
 
+    // Jackson 3 would otherwise infer this copy constructor as a property-based creator,
+    // passing null for "entity" and failing when the DTO is deserialized from JSON.
+    @JsonCreator(mode = JsonCreator.Mode.DISABLED)
     public TbPembelianEntity(TbPembelianEntity entity, String namaSupplier){
         this.id = entity.getId();
         this.noPembelian = entity.getNoPembelian();

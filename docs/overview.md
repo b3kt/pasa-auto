@@ -43,9 +43,9 @@ Pasa Auto addresses these through a unified digital platform.
 
 | Layer | Technology |
 |-------|-----------|
-| **Backend** | Java 25, Quarkus 3.34.0 |
+| **Backend** | Java 25, Quarkus 4.0.1 |
 | **Frontend** | Vue 3.5, Quasar 2.18, Vite |
-| **Desktop** | Electron 28 |
+| **Desktop** | Installable PWA (Electron wrapper deprecated) |
 | **Database** | PostgreSQL 15 |
 | **ORM** | Hibernate + Panache |
 | **Auth** | JWT (RSA asymmetric) |
@@ -147,8 +147,8 @@ See [api.md](api.md) for full endpoint documentation.
 
 Two modes available:
 
-1. **Web App** - Quarkus serves Quasar SPA via Quinoa
-2. **Electron Desktop** - Quarkus native binary + Electron wrapper
+1. **Web App** - Quarkus serves the Quasar PWA via Quinoa
+2. **Desktop** - the web app installed as a PWA in Chrome/Edge (the Electron wrapper is deprecated)
 
 See [deployment.md](deployment.md) for details.
 

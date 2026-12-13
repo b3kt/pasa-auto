@@ -29,6 +29,7 @@
   const browseBtn      = document.getElementById('browseBtn');
 
   // Backend configuration refs
+  const configError         = document.getElementById('configError');
   const executablePathInput = document.getElementById('executablePathInput');
   const browseExecutableBtn = document.getElementById('browseExecutableBtn');
   const propertiesList = document.getElementById('propertiesList');
@@ -210,7 +211,7 @@
       const filePath = await api.pickLogFile();
       if (filePath) {
         logFilePathInput.value = filePath;
-        await api.setConfig({ logToFile: logToFileCheck.checked, logFilePath: filePath });
+        await setConfig({ logToFile: logToFileCheck.checked, logFilePath: filePath });
       }
     });
 
@@ -219,12 +220,16 @@
       const executablePath = await api.pickExecutable();
       if (executablePath) {
         executablePathInput.value = executablePath;
-        await api.setConfig({ executablePath });
+        await setConfig({ executablePath });
       }
     });
 
     executablePathInput.addEventListener('change', async () => {
-      await api.setConfig({ executablePath: executablePathInput.value });
+      const saved = await setConfig({ executablePath: executablePathInput.value });
+      if (!saved) {
+        const currentConfig = await api.getConfig();
+        executablePathInput.value = currentConfig.executablePath || '';
+      }
     });
 
     addPropertyBtn.addEventListener('click', async () => {
@@ -234,7 +239,7 @@
         const currentConfig = await api.getConfig();
         const properties = { ...currentConfig.additionalProperties };
         properties[key] = value;
-        await api.setConfig({ additionalProperties: properties });
+        await setConfig({ additionalProperties: properties });
         newPropertyKey.value = '';
         newPropertyValue.value = '';
       }
@@ -246,7 +251,7 @@
         const currentConfig = await api.getConfig();
         const properties = { ...currentConfig.additionalProperties };
         delete properties[key];
-        await api.setConfig({ additionalProperties: properties });
+        await setConfig({ additionalProperties: properties });
       }
     });
 
@@ -257,7 +262,7 @@
         const currentConfig = await api.getConfig();
         const envvars = { ...currentConfig.environmentVariables };
         envvars[key] = value;
-        await api.setConfig({ environmentVariables: envvars });
+        await setConfig({ environmentVariables: envvars });
         newEnvVarKey.value = '';
         newEnvVarValue.value = '';
       }
@@ -277,22 +282,33 @@
           delete envvars[key];
         }
         
-        await api.setConfig({ environmentVariables: envvars });
+        await setConfig({ environmentVariables: envvars });
       }
     });
   }
 
   // ── Backend Configuration Management ──────────────────────────────────────────────────────────────
+  // Values come from user-editable inputs, so they are inserted as text, never as HTML.
   function renderProperties(properties) {
     propertiesList.innerHTML = '';
     for (const [key, value] of Object.entries(properties)) {
       const item = document.createElement('div');
       item.className = 'property-item';
-      item.innerHTML = `
-        <span class="property-key">${key}</span>
-        <span class="property-value">${value}</span>
-        <button class="property-remove" data-key="${key}">×</button>
-      `;
+
+      const keyEl = document.createElement('span');
+      keyEl.className = 'property-key';
+      keyEl.textContent = key;
+
+      const valueEl = document.createElement('span');
+      valueEl.className = 'property-value';
+      valueEl.textContent = value;
+
+      const remove = document.createElement('button');
+      remove.className = 'property-remove';
+      remove.dataset.key = key;
+      remove.textContent = '×';
+
+      item.append(keyEl, valueEl, remove);
       propertiesList.appendChild(item);
     }
   }
@@ -300,27 +316,70 @@
   function renderEnvVars(envvars, defaultEnvVars = {}) {
     envvarsList.innerHTML = '';
     for (const [key, value] of Object.entries(envvars)) {
-      const item = document.createElement('div');
       const isDefault = defaultEnvVars.hasOwnProperty(key);
+
+      const item = document.createElement('div');
       item.className = `envvar-item ${isDefault ? 'envvar-default' : 'envvar-custom'}`;
-      item.innerHTML = `
-        <span class="envvar-key">${key}${isDefault ? ' *' : ''}</span>
-        <span class="envvar-value">${value}</span>
-        <button class="envvar-remove" data-key="${key}" title="${isDefault ? 'Remove custom value (will revert to default)' : 'Remove environment variable'}">×</button>
-      `;
+
+      const keyEl = document.createElement('span');
+      keyEl.className = 'envvar-key';
+      keyEl.textContent = isDefault ? `${key} *` : key;
+
+      const valueEl = document.createElement('span');
+      valueEl.className = 'envvar-value';
+      valueEl.textContent = value;
+
+      const remove = document.createElement('button');
+      remove.className = 'envvar-remove';
+      remove.dataset.key = key;
+      remove.title = isDefault
+        ? 'Remove custom value (will revert to default)'
+        : 'Remove environment variable';
+      remove.textContent = '×';
+
+      item.append(keyEl, valueEl, remove);
       envvarsList.appendChild(item);
     }
   }
 
+  // ── Config persistence with validation feedback ───────────────────────────
+  function showConfigError(message) {
+    if (!configError) return;
+    configError.textContent = message;
+    configError.hidden = false;
+  }
+
+  function clearConfigError() {
+    if (!configError) return;
+    configError.textContent = '';
+    configError.hidden = true;
+  }
+
+  /** Persists a config patch; the main process validates it and may reject the change. */
+  async function setConfig(patch) {
+    try {
+      const result = await api.setConfig(patch);
+      if (result && result.success === false) {
+        showConfigError(result.error || 'Configuration rejected.');
+        return false;
+      }
+      clearConfigError();
+      return true;
+    } catch (error) {
+      showConfigError(error && error.message ? error.message : 'Failed to save configuration.');
+      return false;
+    }
+  }
+
   async function updateBackendConfig(config) {
-    await api.setConfig(config);
+    return setConfig(config);
   }
 
   // ── Settings ──────────────────────────────────────────────────────────────
   async function applyLogToFileToggle(checked) {
     filePathRow.style.display = checked ? 'flex' : 'none';
     const logFilePath = logFilePathInput.value || (await api.getDefaultLogPath());
-    await api.setConfig({ logToFile: checked, logFilePath });
+    await setConfig({ logToFile: checked, logFilePath });
   }
 
   // ── Initialise ────────────────────────────────────────────────────────────

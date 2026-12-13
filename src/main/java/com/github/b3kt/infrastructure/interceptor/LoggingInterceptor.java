@@ -1,6 +1,6 @@
 package com.github.b3kt.infrastructure.interceptor;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.github.b3kt.application.properties.PayloadLoggingProperties;
 import com.github.b3kt.infrastructure.logging.LogSanitizer;
 import io.opentelemetry.api.OpenTelemetry;

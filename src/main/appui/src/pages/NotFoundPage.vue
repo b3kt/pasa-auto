@@ -1,6 +1,6 @@
 <template>
   <q-page class="flex flex-center">
-    <q-card style="min-width: 350px" flat bordered>
+    <q-card style="width: min(350px, calc(100vw - 32px)); max-width: 100%" flat bordered>
       <q-card-section class="text-center">
         <q-icon name="help_outline" size="48px" color="grey-6" />
         <div class="text-h6 q-mt-md">{{ $t('pages.notFound.title') }}</div>

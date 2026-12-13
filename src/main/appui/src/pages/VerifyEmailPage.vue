@@ -1,6 +1,6 @@
 <template>
   <q-page class="flex flex-center">
-    <q-card class="auth-card no-shadow" style="min-width: 350px; max-width: 420px">
+    <q-card class="auth-card no-shadow" style="width: min(420px, calc(100vw - 32px)); max-width: 100%">
       <q-card-section class="text-center q-gutter-md">
         <div class="text-h6">{{ $t('pages.verifyEmail.title') }}</div>
 

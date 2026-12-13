@@ -8,6 +8,7 @@ import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -136,7 +137,9 @@ public class GlobalExceptionHandler {
             // Responses built by JAX-RS itself (404, 405, security failures) must pass through unchanged
             if (exception instanceof WebApplicationException webApplicationException) {
                 Response response = webApplicationException.getResponse();
-                if (response.getStatusInfo().getFamily() != Response.Status.Family.SUCCESSFUL) {
+                // Skip full stack-trace logging for routing 404s (e.g. scanner probes); LoggingInterceptor already logs the 404
+                if (!(exception instanceof NotFoundException)
+                        && response.getStatusInfo().getFamily() != Response.Status.Family.SUCCESSFUL) {
                     RestErrorLogger.log(response.getStatusInfo(), exception);
                 }
                 return response;

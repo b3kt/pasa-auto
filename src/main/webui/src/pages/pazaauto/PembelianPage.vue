@@ -1,6 +1,11 @@
 <template>
   <q-page padding>
-    <q-splitter v-model="splitterModel" :limits="[50, 100]" style="height: calc(100vh - 100px)">
+    <ResponsiveFormPanel
+      v-model="showDialog"
+      v-model:splitter-model="splitterModel"
+      :limits="[50, 100]"
+      splitter-style="height: calc(100vh - 100px)"
+    >
       <template v-slot:before>
         <GenericTable :rows="rows" :columns="columns" :loading="loading" :pagination="pagination"
                       @update:pagination="pagination = $event" @request="onRequest" @search="onSearch"
@@ -272,7 +277,7 @@
           </q-form>
         </div>
       </template>
-    </q-splitter>
+    </ResponsiveFormPanel>
 
     <!-- Delete Confirmation Dialog -->
     <GenericDialog v-model="showDeleteDialog" :title="$t('confirmDeleteTitle')" min-width="400px" position="standard">
@@ -285,7 +290,7 @@
 
     <!-- Pembelian Detail Dialog -->
     <q-dialog v-model="showDetailDialog" persistent>
-      <q-card style="min-width: 500px">
+      <q-card style="width: min(500px, calc(100vw - 24px)); max-width: 100%">
         <q-card-section>
           <div class="text-h6">{{ isEditingDetail ? $t('pages.pembelianPage.editItemTitle') : $t('pages.pembelianPage.addItemTitle') }}</div>
         </q-card-section>
@@ -381,7 +386,7 @@
 
     <!-- New Supplier Dialog -->
     <q-dialog v-model="showSupplierDialog" persistent>
-      <q-card style="min-width: 500px">
+      <q-card style="width: min(500px, calc(100vw - 24px)); max-width: 100%">
         <q-card-section>
           <div class="text-h6">{{ $t('pages.pembelianPage.addSupplierTitle') }}</div>
         </q-card-section>
@@ -497,6 +502,7 @@
 </template>
 
 <script setup>
+import ResponsiveFormPanel from 'components/ResponsiveFormPanel.vue'
 import {ref, onMounted, watch, nextTick, computed, onBeforeUnmount} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {api} from 'boot/axios'
@@ -548,6 +554,7 @@ const printPreviewContent = ref('')
 const rows = ref([])
 const showDeleteDialog = ref(false)
 const isEditMode = ref(false)
+const showDialog = ref(false)
 const itemToDelete = ref(null)
 const splitterModel = ref(70)
 const tableRef = ref(null)
@@ -870,6 +877,7 @@ const formatDateTime = (value) => {
 
 const openCreateDialog = async () => {
   isEditMode.value = false
+  showDialog.value = true
   resetForm()
   await fetchNextPembelianNumber()
   await fetchSuppliers()
@@ -878,6 +886,7 @@ const openCreateDialog = async () => {
 
 const openEditDialog = async (row) => {
   isEditMode.value = true
+  showDialog.value = true
 
   // Fetch full pembelian details
   try {
@@ -930,6 +939,7 @@ const deletePembelian = async () => {
         message: t('pages.pembelianPage.deletedNotify')
       })
       showDeleteDialog.value = false
+      showDialog.value = false
       itemToDelete.value = null
       await fetchPembelian()
     }
@@ -1249,6 +1259,8 @@ const handleSave = async () => {
         // Refresh original data after successful update
         originalFormData.value = JSON.parse(JSON.stringify(formData.value))
       }
+    
+      showDialog.value = false
     }
   } catch (error) {
     $q.notify({

@@ -14,9 +14,9 @@ Full-stack application for managing auto repair shop operations including servic
 
 | Layer | Technology |
 |-------|-----------|
-| **Backend** | Java 25, Quarkus 3.34.0 |
+| **Backend** | Java 25, Quarkus 4.0.1 |
 | **Frontend** | Vue 3.5, Quasar 2.18, Vite, Pinia 3.0 |
-| **Desktop** | Electron 28 |
+| **Desktop** | Installable PWA (Electron 28 wrapper deprecated) |
 | **Database** | PostgreSQL 15 |
 | **Build** | Maven (backend), npm (frontend) |
 
@@ -65,7 +65,7 @@ pasa-auto/
 ├── .github/workflows/       # CI/CD (native build, test coverage, secret scanning)
 ├── docs/                    # Architecture, API, deployment, ADRs
 │   └── decisions/           # Architecture Decision Records
-├── electron/                # Electron desktop app wrapper
+├── electron/                # Deprecated Electron desktop wrapper (PWA is the desktop client)
 ├── src/
 │   ├── main/
 │   │   ├── java/            # Java backend (Clean Architecture)
@@ -254,7 +254,7 @@ No Java linting configured.
 
 | Workflow | Trigger | Purpose |
 |----------|---------|---------|
-| `quarkus-native-build.yml` | Push to `release` or manual | Build native images (Linux + Windows), Electron, GitHub release |
+| `quarkus-native-build.yml` | Push to `release` or manual | Build native images (Linux + Windows), legacy Electron wrapper, GitHub release |
 | `test-coverage.yml` | PRs to `feature/*` or manual | Run tests with PostgreSQL, upload coverage to Codecov |
 | `secret-scanning.yml` | Push/PR to main/release or manual | Detect secrets/credentials with Gitleaks |
 
@@ -296,8 +296,8 @@ cd src/main/webui && npm run format
 
 ## Deployment Modes
 
-1. **Web app** - Quarkus serves Quasar SPA via Quinoa
-2. **Electron desktop** - Wraps the Quarkus native binary with Electron
+1. **Web app** - Quarkus serves the Quasar PWA via Quinoa
+2. **Desktop** - The web app installed as a PWA (Electron wrapper is deprecated)
 
 ---
 

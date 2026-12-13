@@ -19,7 +19,7 @@ public class SummaryReportRepository {
                 "FROM tb_penjualan p " +
                 "JOIN tb_spk s ON s.no_spk = p.no_spk " +
                 "WHERE DATE(p.tgl_jam_penjualan) BETWEEN ?1 AND ?2";
-        Number result = (Number) em.createNativeQuery(sql)
+        Number result = (Number) em.createNativeQuery(sql, Object.class)
                 .setParameter(1, startDate).setParameter(2, endDate)
                 .getSingleResult();
         return result == null ? 0L : result.longValue();
@@ -30,7 +30,7 @@ public class SummaryReportRepository {
                 "FROM tb_penjualan p " +
                 "JOIN tb_spk s ON s.no_spk = p.no_spk " +
                 "WHERE DATE(p.tgl_jam_penjualan) BETWEEN ?1 AND ?2";
-        Number result = (Number) em.createNativeQuery(sql)
+        Number result = (Number) em.createNativeQuery(sql, Object.class)
                 .setParameter(1, startDate).setParameter(2, endDate)
                 .getSingleResult();
         return result == null ? BigDecimal.ZERO : new BigDecimal(result.toString());
@@ -38,13 +38,12 @@ public class SummaryReportRepository {
 
     public BigDecimal sumPembelianGrandTotal(Date startDate, Date endDate, List<String> statuses) {
         String sql = buildPembelianSumSql(statuses);
-        Number result = (Number) em.createNativeQuery(sql)
+        Number result = (Number) em.createNativeQuery(sql, Object.class)
                 .setParameter(1, startDate).setParameter(2, endDate)
                 .getSingleResult();
         return result == null ? BigDecimal.ZERO : new BigDecimal(result.toString());
     }
 
-    @SuppressWarnings("unchecked")
     public List<Object[]> findDailyIncome(Date startDate, Date endDate) {
         String sql = "SELECT DATE(p.tgl_jam_penjualan) AS tanggal, " +
                 "COUNT(DISTINCT s.no_spk) AS customers, " +
@@ -56,12 +55,11 @@ public class SummaryReportRepository {
                 "WHERE DATE(p.tgl_jam_penjualan) BETWEEN ?1 AND ?2 " +
                 "GROUP BY DATE(p.tgl_jam_penjualan) " +
                 "ORDER BY DATE(p.tgl_jam_penjualan) DESC";
-        return em.createNativeQuery(sql)
+        return em.createNativeQuery(sql, Object[].class)
                 .setParameter(1, startDate).setParameter(2, endDate)
                 .getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     public List<Object[]> findDailyOutcome(Date startDate, Date endDate, List<String> statuses) {
         StringBuilder sql = new StringBuilder(
                 "SELECT DATE(b.tgl_pembelian) AS tanggal, " +
@@ -70,7 +68,7 @@ public class SummaryReportRepository {
                 "WHERE DATE(b.tgl_pembelian) BETWEEN ?1 AND ?2");
         appendStatusFilter(sql, statuses);
         sql.append(" GROUP BY DATE(b.tgl_pembelian)");
-        return em.createNativeQuery(sql.toString())
+        return em.createNativeQuery(sql.toString(), Object[].class)
                 .setParameter(1, startDate).setParameter(2, endDate)
                 .getResultList();
     }
@@ -82,13 +80,12 @@ public class SummaryReportRepository {
                 "JOIN tb_penjualan p ON p.no_spk = s.no_spk " +
                 "WHERE d.id_sparepart IS NOT NULL " +
                 "AND DATE(p.tgl_jam_penjualan) BETWEEN ?1 AND ?2";
-        Number result = (Number) em.createNativeQuery(sql)
+        Number result = (Number) em.createNativeQuery(sql, Object.class)
                 .setParameter(1, startDate).setParameter(2, endDate)
                 .getSingleResult();
         return result == null ? 0L : result.longValue();
     }
 
-    @SuppressWarnings("unchecked")
     public List<Object[]> findSoldItemsPerDay(Date startDate, Date endDate) {
         String sql = "SELECT DATE(p.tgl_jam_penjualan) AS tanggal, " +
                 "d.id_sparepart, d.nama_jasa AS namaBarang, " +
@@ -104,12 +101,11 @@ public class SummaryReportRepository {
                 "AND DATE(p.tgl_jam_penjualan) BETWEEN ?1 AND ?2 " +
                 "GROUP BY DATE(p.tgl_jam_penjualan), d.id_sparepart, d.nama_jasa " +
                 "ORDER BY DATE(p.tgl_jam_penjualan) DESC, totalQty DESC";
-        return em.createNativeQuery(sql)
+        return em.createNativeQuery(sql, Object[].class)
                 .setParameter(1, startDate).setParameter(2, endDate)
                 .getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     public List<Object[]> findJasaSummaryPerDay(Date startDate, Date endDate) {
         String sql = "SELECT DATE(p.tgl_jam_penjualan) AS tanggal, " +
                 "d.id_jasa, d.nama_jasa AS namaJasa, " +
@@ -125,12 +121,11 @@ public class SummaryReportRepository {
                 "AND DATE(p.tgl_jam_penjualan) BETWEEN ?1 AND ?2 " +
                 "GROUP BY DATE(p.tgl_jam_penjualan), d.id_jasa, d.nama_jasa " +
                 "ORDER BY DATE(p.tgl_jam_penjualan) DESC, totalQty DESC";
-        return em.createNativeQuery(sql)
+        return em.createNativeQuery(sql, Object[].class)
                 .setParameter(1, startDate).setParameter(2, endDate)
                 .getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     public List<Object[]> findTopItems(Date startDate, Date endDate) {
         String sql = "SELECT d.id_sparepart, d.nama_jasa AS namaBarang, " +
                 "SUM(d.jumlah) AS totalQty, " +
@@ -143,12 +138,11 @@ public class SummaryReportRepository {
                 "GROUP BY d.id_sparepart, d.nama_jasa " +
                 "ORDER BY totalQty DESC " +
                 "LIMIT 10";
-        return em.createNativeQuery(sql)
+        return em.createNativeQuery(sql, Object[].class)
                 .setParameter(1, startDate).setParameter(2, endDate)
                 .getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     public List<Object[]> findIncomeByMethod(Date startDate, Date endDate) {
         String sql = "SELECT COALESCE(p.metode_pembayaran, 'LAINNYA') AS label, " +
                 "COALESCE(SUM(p.grand_total), 0) AS amount " +
@@ -157,12 +151,11 @@ public class SummaryReportRepository {
                 "WHERE DATE(p.tgl_jam_penjualan) BETWEEN ?1 AND ?2 " +
                 "GROUP BY COALESCE(p.metode_pembayaran, 'LAINNYA') " +
                 "ORDER BY amount DESC";
-        return em.createNativeQuery(sql)
+        return em.createNativeQuery(sql, Object[].class)
                 .setParameter(1, startDate).setParameter(2, endDate)
                 .getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     public List<Object[]> findOutcomeByType(Date startDate, Date endDate, List<String> statuses) {
         StringBuilder sql = new StringBuilder(
                 "SELECT COALESCE(b.jenis_pembelian, 'LAINNYA') AS label, " +
@@ -171,12 +164,11 @@ public class SummaryReportRepository {
                 "WHERE DATE(b.tgl_pembelian) BETWEEN ?1 AND ?2");
         appendStatusFilter(sql, statuses);
         sql.append(" GROUP BY COALESCE(b.jenis_pembelian, 'LAINNYA') ORDER BY amount DESC");
-        return em.createNativeQuery(sql.toString())
+        return em.createNativeQuery(sql.toString(), Object[].class)
                 .setParameter(1, startDate).setParameter(2, endDate)
                 .getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     public List<Object[]> findMekanikSummary(Date startDate, Date endDate) {
         String sql = "SELECT (m.value->>'id')::bigint AS mekanikId, " +
                 "k.nama_karyawan AS namaMekanik, " +
@@ -189,12 +181,11 @@ public class SummaryReportRepository {
                 "WHERE DATE(p.tgl_jam_penjualan) BETWEEN ?1 AND ?2 " +
                 "GROUP BY (m.value->>'id')::bigint, k.nama_karyawan " +
                 "ORDER BY totalCustomers DESC";
-        return em.createNativeQuery(sql)
+        return em.createNativeQuery(sql, Object[].class)
                 .setParameter(1, startDate).setParameter(2, endDate)
                 .getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     public List<Object[]> findMekanikPerDay(Date startDate, Date endDate) {
         String sql = "SELECT DATE(p.tgl_jam_penjualan) AS tanggal, " +
                 "(m.value->>'id')::bigint AS mekanikId, " +
@@ -207,7 +198,7 @@ public class SummaryReportRepository {
                 "WHERE DATE(p.tgl_jam_penjualan) BETWEEN ?1 AND ?2 " +
                 "GROUP BY DATE(p.tgl_jam_penjualan), (m.value->>'id')::bigint, k.nama_karyawan " +
                 "ORDER BY DATE(p.tgl_jam_penjualan) DESC, totalCustomers DESC";
-        return em.createNativeQuery(sql)
+        return em.createNativeQuery(sql, Object[].class)
                 .setParameter(1, startDate).setParameter(2, endDate)
                 .getResultList();
     }

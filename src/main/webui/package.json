@@ -13,7 +13,7 @@
     "start": "quasar dev -p 5173",
     "dev": "quasar dev ",
     "dev:all": "node scripts/dev-all.mjs",
-    "build": "quasar build",
+    "build": "quasar build -m pwa",
     "build:appui": "npm ci --prefix ../appui --include=dev && npm run build --prefix ../appui && node scripts/deploy-appui.mjs",
     "build:all": "npm run build && npm run build:appui",
     "postinstall": "quasar prepare"
@@ -24,8 +24,8 @@
     "chart.js": "^4.5.1",
     "jwt-decode": "^4.0.0",
     "pinia": "^3.0.1",
-    "quasar": "^2.35.0",
-    "vue": "^3.5.43",
+    "quasar": "^2.36.0",
+    "vue": "^3.5.46",
     "vue-chartjs": "^5.3.4",
     "vue-i18n": "^11.4.13",
     "vue-qrcode-reader": "^5.7.3",
@@ -44,10 +44,12 @@
     "globals": "^16.4.0",
     "postcss": "^8.5.29",
     "prettier": "^3.9.9",
+    "register-service-worker": "^1.7.2",
     "sass": "^1.105.1",
     "sass-loader": "^16.0.6",
     "vite-plugin-checker": "^0.14.5",
-    "vue-eslint-parser": "^10.4.1"
+    "vue-eslint-parser": "^10.4.1",
+    "workbox-build": "^7.4.1"
   },
   "engines": {
     "node": "^28 || ^26 || ^24 || ^22 || ^20",

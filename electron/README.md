@@ -1,5 +1,9 @@
 # PazaAuto Electron App
 
+> **Deprecated.** New desktop deployments use the installable PWA instead (open the deployed app in
+> Chrome/Edge and choose **Install app**; see `docs/deployment.md`). This wrapper stays in the tree,
+> and hardened, only for installs that have not migrated yet.
+
 ## Development
 
 ### Prerequisites

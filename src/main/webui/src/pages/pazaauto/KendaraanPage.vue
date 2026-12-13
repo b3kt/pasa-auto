@@ -1,6 +1,11 @@
 <template>
   <q-page padding>
-    <q-splitter v-model="splitterModel" :limits="[50, 100]" style="height: calc(100vh - 100px)">
+    <ResponsiveFormPanel
+      v-model="showDialog"
+      v-model:splitter-model="splitterModel"
+      :limits="[50, 100]"
+      splitter-style="height: calc(100vh - 100px)"
+    >
       <template v-slot:before>
         <q-splitter v-model="tableSplitterModel" horizontal :limits="[20, 80]" style="height: 100%">
           <template v-slot:before>
@@ -107,7 +112,7 @@
           </template>
         </div>
       </template>
-    </q-splitter>
+    </ResponsiveFormPanel>
 
     <!-- Delete Confirmation Dialogs -->
     <GenericDialog v-model="merkShowDeleteDialog" :title="$t('confirmDeleteTitle')" min-width="400px" position="standard">
@@ -130,6 +135,7 @@
 </template>
 
 <script setup>
+import ResponsiveFormPanel from 'components/ResponsiveFormPanel.vue'
 import {ref, computed, watch, onMounted} from 'vue'
 import {api} from 'boot/axios'
 import {useI18n} from 'vue-i18n'
@@ -157,6 +163,16 @@ const kendaraanTableRef = ref(null)
 
 // Which entity the right-hand form is editing
 const activeForm = ref('merk')
+// Either form opening shows the shared mobile sheet
+const showDialog = computed({
+  get: () => merkShowDialog.value || kendaraanShowDialog.value,
+  set: (val) => {
+    if (!val) {
+      merkShowDialog.value = false
+      kendaraanShowDialog.value = false
+    }
+  }
+})
 const selectedMerk = ref(null)
 
 // ── Merk (master) ──────────────────────────────────────────────────────────
@@ -165,6 +181,7 @@ const {
   loading: merkLoading,
   saving: merkSaving,
   deleting: merkDeleting,
+  showDialog: merkShowDialog,
   showDeleteDialog: merkShowDeleteDialog,
   isEditMode: merkIsEditMode,
   pagination: merkPagination,
@@ -245,6 +262,7 @@ const {
   loading: kendaraanLoading,
   saving: kendaraanSaving,
   deleting: kendaraanDeleting,
+  showDialog: kendaraanShowDialog,
   showDeleteDialog: kendaraanShowDeleteDialog,
   isEditMode: kendaraanIsEditMode,
   pagination: kendaraanPagination,

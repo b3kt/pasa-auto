@@ -12,7 +12,7 @@ public class PasswordEncoderImpl implements PasswordEncoder {
 
     @Override
     public String encode(String rawPassword) {
-        return BcryptUtil.bcryptHash(rawPassword);
+        return BcryptUtil.bcryptHash(rawPassword.toCharArray());
     }
 
     @Override
@@ -22,7 +22,7 @@ public class PasswordEncoderImpl implements PasswordEncoder {
         }
         
         // Only bcrypt hashes are accepted; plaintext values left in the database (see V18) never match
-        return encodedPassword.startsWith(BCRYPT_PREFIX) && BcryptUtil.matches(rawPassword, encodedPassword);
+        return encodedPassword.startsWith(BCRYPT_PREFIX) && BcryptUtil.matches(rawPassword.toCharArray(), encodedPassword);
     }
 
     public boolean isBcryptHash(String encodedPassword) {

@@ -2,7 +2,8 @@ import masterDataCache from './masterDataCache.js'
 import browserCache from './browserCache.js'
 import syncService from '../services/syncService.js'
 
-// Cache Storage bucket the service worker keeps API responses in (see src-pwa/custom-service-worker.js)
+// Bucket an older build's service worker used for API responses. The current worker deliberately
+// does not cache /api/*, so this only exists to clean up after an upgrade.
 const SW_API_CACHE_NAME = 'api-cache'
 
 // Paths that only group endpoints together: never safe to invalidate as a whole
@@ -62,24 +63,11 @@ export function getRelatedEndpoints(writeUrl) {
   return [path, parent].filter(p => p.startsWith('/api') && !NON_COLLECTION_PATHS.has(p))
 }
 
-// Drop the service worker's copies of the matching API responses
-async function clearServiceWorkerApiCache(matches) {
+// The staff service worker no longer caches API responses (the app has its own IndexedDB cache), so
+// drop the legacy bucket entirely. This is a no-op on a fresh install.
+async function clearLegacyServiceWorkerApiCache() {
   if (typeof caches === 'undefined') return
-  if (!(await caches.has(SW_API_CACHE_NAME))) return
-
-  const cache = await caches.open(SW_API_CACHE_NAME)
-  const requests = await cache.keys()
-  await Promise.all(
-    requests
-      .filter(request => {
-        try {
-          return matches(new URL(request.url).pathname)
-        } catch {
-          return false
-        }
-      })
-      .map(request => cache.delete(request))
-  )
+  if (await caches.has(SW_API_CACHE_NAME)) await caches.delete(SW_API_CACHE_NAME)
 }
 
 // Remove every browser-side copy (IndexedDB lookup cache, offline store, localStorage, service worker)
@@ -93,7 +81,7 @@ export async function invalidateEndpoints(endpoints) {
     ...endpoints.map(prefix => masterDataCache.invalidatePrefix(prefix)),
     Promise.resolve().then(() => browserCache.removeApiResponsesMatching(matches)),
     syncService.storage.clearDataMatching(matches),
-    clearServiceWorkerApiCache(matches)
+    clearLegacyServiceWorkerApiCache()
   ])
 
   results

@@ -1,6 +1,11 @@
 <template>
   <q-page padding>
-    <q-splitter v-model="splitterModel" :limits="[50, 100]" style="height: calc(100vh - 100px)">
+    <ResponsiveFormPanel
+      v-model="showDialog"
+      v-model:splitter-model="splitterModel"
+      :limits="[50, 100]"
+      splitter-style="height: calc(100vh - 100px)"
+    >
       <template v-slot:before>
         <GenericTable :rows="rows" :columns="columns" :loading="loading" :pagination="pagination"
                       @update:pagination="pagination = $event" @request="onRequest" @search="onSearch"
@@ -45,7 +50,7 @@
           </q-form>
         </div>
       </template>
-    </q-splitter>
+    </ResponsiveFormPanel>
 
     <!-- Delete Confirmation Dialog -->
     <GenericDialog v-model="showDeleteDialog" :title="$t('confirmDeleteTitle')" min-width="400px" position="standard">
@@ -59,6 +64,7 @@
 </template>
 
 <script setup>
+import ResponsiveFormPanel from 'components/ResponsiveFormPanel.vue'
 import {ref, computed, onMounted} from 'vue'
 import {useI18n} from 'vue-i18n'
 import GenericTable from 'components/GenericTable.vue'
@@ -72,6 +78,7 @@ const {
   loading,
   saving,
   deleting,
+  showDialog,
   showDeleteDialog,
   isEditMode,
   itemToDelete,

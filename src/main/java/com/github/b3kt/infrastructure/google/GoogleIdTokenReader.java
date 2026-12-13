@@ -1,9 +1,11 @@
 package com.github.b3kt.infrastructure.google;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.b3kt.domain.exception.AuthenticationException;
 import jakarta.enterprise.context.ApplicationScoped;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -24,7 +26,7 @@ public class GoogleIdTokenReader {
 
     private static final Set<String> VALID_ISSUERS = Set.of("accounts.google.com", "https://accounts.google.com");
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = new JsonMapper();
 
     /**
      * @param idToken  the id token from the token endpoint
@@ -78,13 +80,13 @@ public class GoogleIdTokenReader {
         try {
             byte[] payload = Base64.getUrlDecoder().decode(parts[1]);
             return objectMapper.readTree(new String(payload, StandardCharsets.UTF_8));
-        } catch (IllegalArgumentException | com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (IllegalArgumentException | JacksonException e) {
             throw new AuthenticationException("Google id token could not be read");
         }
     }
 
     private String text(JsonNode claims, String field) {
         JsonNode value = claims.get(field);
-        return value == null || value.isNull() ? null : value.asText();
+        return value == null || value.isNull() ? null : value.asString();
     }
 }

@@ -19,7 +19,16 @@ const compiledTemplatePlugin = () => ({
     if (!id.endsWith('.template?compiled')) return null
     const file = id.slice(0, id.indexOf('?'))
     this.addWatchFile(file)
-    return `export default (data, formatCurrency, formatNumber) => \`${readFileSync(file, 'utf8')}\``
+    return `const escapeHtml = (value) => {
+  if (value === null || value === undefined) return ''
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+export default (data, formatCurrency, formatNumber) => \`${readFileSync(file, 'utf8')}\``
   }
 })
 
@@ -27,6 +36,7 @@ export default defineConfig((ctx) => {
   return {
     // https://v2.quasar.dev/quasar-cli-vite/boot-files
     boot: [
+      'theme',
       'stores',
       'i18n',
       'axios',

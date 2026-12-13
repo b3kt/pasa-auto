@@ -60,6 +60,10 @@ Automotive workshop management system with Quarkus backend and Quasar/Vue.js fro
    `quarkus:dev` starts both dev servers and serves the customer portal under `/app` via the same
    origin as production, so no separate `npm run dev` is needed.
 
+The staff UI is a PWA: on the deployed HTTPS site, use **Install app** in the browser address bar or
+in the user menu to get a standalone desktop window. The Electron wrapper is deprecated; new desktop
+deployments use the PWA.
+
 ## Configuration
 
 All sensitive config goes through environment variables. See `.env.example` for required variables:
