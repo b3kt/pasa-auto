@@ -38,7 +38,7 @@
     "@quasar/vite-plugin": "^1.10.0",
     "@vue/eslint-config-prettier": "^10.2.0",
     "autoprefixer": "^10.6.1",
-    "baseline-browser-mapping": "^2.11.28",
+    "baseline-browser-mapping": "^2.11.45",
     "eslint": "^9.14.0",
     "eslint-plugin-vue": "^10.11.1",
     "globals": "^16.4.0",
